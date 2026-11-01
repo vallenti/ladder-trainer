@@ -1,4 +1,5 @@
-import { Audio } from 'expo-av';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { File, Paths } from 'expo-file-system';
 
 let audioEnabled = true;
 
@@ -12,22 +13,24 @@ export const playBeep = async (frequency: number = 800, duration: number = 200):
   
   try {
     // Set audio mode for playback
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: true,
+    await setAudioModeAsync({
+      playsInSilentMode: true,
     });
 
-    // Create a simple beep sound using Audio
-    const { sound } = await Audio.Sound.createAsync(
-      { uri: generateBeepDataUri(frequency, duration) },
-      { shouldPlay: true, volume: 1.0 }
-    );
+    const soundFile = new File(Paths.cache, `beep-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+    soundFile.write(generateBeepWav(frequency, duration));
+    const player = createAudioPlayer(soundFile.uri);
+    player.volume = 1.0;
 
-    // Unload sound after it finishes playing
-    sound.setOnPlaybackStatusUpdate((status) => {
-      if (status.isLoaded && status.didJustFinish) {
-        sound.unloadAsync();
+    // Release the native player as soon as this tone finishes.
+    const subscription = player.addListener('playbackStatusUpdate', (status) => {
+      if (status.didJustFinish) {
+        subscription.remove();
+        player.release();
+        soundFile.delete();
       }
     });
+    player.play();
   } catch (error) {
     console.warn('Error playing beep:', error);
   }
@@ -65,10 +68,10 @@ export const playSuccessSound = async (): Promise<void> => {
 };
 
 /**
- * Generate a data URI for a beep sound
+ * Generate WAV bytes for a beep sound
  * This creates a simple WAV file with a sine wave
  */
-const generateBeepDataUri = (frequency: number, durationMs: number): string => {
+const generateBeepWav = (frequency: number, durationMs: number): Uint8Array => {
   const sampleRate = 44100;
   const numSamples = Math.floor((sampleRate * durationMs) / 1000);
   const amplitude = 0.3; // 30% volume to avoid clipping
@@ -109,22 +112,7 @@ const generateBeepDataUri = (frequency: number, durationMs: number): string => {
   wavData.set(new Uint8Array(header), 0);
   wavData.set(new Uint8Array(samples.buffer), 44);
   
-  // Convert to base64
-  const base64 = arrayBufferToBase64(wavData);
-  return `data:audio/wav;base64,${base64}`;
-};
-
-/**
- * Convert ArrayBuffer to base64 string
- */
-const arrayBufferToBase64 = (buffer: Uint8Array): string => {
-  let binary = '';
-  const bytes = new Uint8Array(buffer);
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
+  return wavData;
 };
 
 /**

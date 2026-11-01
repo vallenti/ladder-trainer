@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Keyboard, Animated, StatusBar } from 'react-native';
+import { type ViewInstance, type ScrollViewInstance, View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Keyboard, Animated, StatusBar } from 'react-native';
 import { TextInput, Button, Text, Appbar, Divider, Checkbox, useTheme, Card, Chip, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
@@ -31,7 +31,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
   const route = useRoute<RouteProp<RouteParams, 'CreateEditWorkout'>>();
   const { addWorkout, updateWorkout, getWorkout } = useWorkoutStore();
   const { addExerciseIfNotExists } = useExerciseStore();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   
   const workoutId = route.params?.workoutId;
   const isEditing = !!workoutId;
@@ -107,7 +107,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
   const previousLadderTypeRef = useRef<LadderType | null>(null);
   
   // Buy In/Out card ref for scrolling
-  const buyInOutCardRef = useRef<View>(null);
+  const buyInOutCardRef = useRef<ViewInstance>(null);
   
   // Animation value for step transition
   const slideAnim = useRef(new Animated.Value(0)).current;

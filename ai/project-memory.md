@@ -6,11 +6,13 @@
 2. **Zustand stores:** five singleton stores own shared state and orchestration.
 3. **Strategy-based ladder execution:** round exercise/repetition logic belongs in `ladderStrategies.ts`.
 4. **Session snapshots:** history is independent of later template edits. There is currently no `templateId` on `Workout`.
-5. **Programmatic sounds:** `soundUtils.ts` creates WAV data URIs and plays them through `expo-av`.
+5. **Programmatic sounds:** `soundUtils.ts` writes generated WAV bytes to the Expo file-system cache and plays them through `expo-audio`.
 6. **Benchmarks by ID prefix:** `benchmark_` identifies seeded templates; restoring removes every template with that prefix and prepends regenerated seeds.
 7. **Catalog is denormalized:** template exercises store name/unit values, not catalog IDs. Editing/deleting a catalog item does not rewrite templates.
 
 ## Gotchas confirmed in code
+
+- SDK 58 targets React Native 0.88 and React 19.3; use `npx expo install --fix` to align native dependencies with Expo Go. Native refs use instance types (`ViewInstance`, `ScrollViewInstance`), and `StatusBar.backgroundColor` is no longer supported.
 
 - Round strategy input is one-based; `currentRoundIndex` is zero-based.
 - Christmas position is both order and repetitions.

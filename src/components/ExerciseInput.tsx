@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { View, StyleSheet, TouchableOpacity, ScrollView, Platform, StatusBar } from 'react-native';
+import { type ViewInstance, type ScrollViewInstance, View, StyleSheet, TouchableOpacity } from 'react-native';
 import { TextInput, IconButton, Text, Chip, useTheme } from 'react-native-paper';
 import { Exercise } from '../types';
 import { spacing } from '../constants/theme';
@@ -11,7 +11,7 @@ interface ExerciseInputProps {
   onChange: (exercise: Exercise) => void;
   onDelete: () => void;
   canDelete: boolean;
-  scrollViewRef?: React.RefObject<ScrollView | null>;
+  scrollViewRef?: React.RefObject<ScrollViewInstance | null>;
 }
 
 const ExerciseInput: React.FC<ExerciseInputProps> = ({
@@ -23,7 +23,7 @@ const ExerciseInput: React.FC<ExerciseInputProps> = ({
 }) => {
   const theme = useTheme();
   const [showUnitInput, setShowUnitInput] = useState(false);
-  const containerRef = useRef<View>(null);
+  const containerRef = useRef<ViewInstance>(null);
 
   const isDefaultUnit = !exercise.unit || exercise.unit === '';
 

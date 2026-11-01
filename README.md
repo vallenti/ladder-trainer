@@ -28,6 +28,11 @@ my-expo-app
 
 To get started with this project, follow these steps:
 
+Use Node.js 22.13 or newer and an Expo Go build that supports SDK 58. The
+project targets Expo SDK 58 / React Native 0.88. Check
+[Expo Go downloads](https://expo.dev/go?sdkVersion=58&platform=android&device=true)
+if the version installed on your phone reports an SDK mismatch.
+
 1. **Clone the repository:**
    ```
    git clone <repository-url>
@@ -36,12 +41,24 @@ To get started with this project, follow these steps:
 
 2. **Install dependencies:**
    ```
-   npm install
+   npm ci
    ```
 
 3. **Run the application:**
    ```
-   npm start
+   npm start -- --go --clear
+   ```
+
+   Open the QR code in Expo Go on your phone, with the phone and computer on
+   the same network. Restart Metro with this command after upgrading to clear
+   cached bundles from the previous SDK.
+
+4. **Validate the project:**
+   ```
+   npx expo install --check
+   npx expo-doctor
+   npm run typecheck
+   npm test -- --ci
    ```
 
 ## Project Goals

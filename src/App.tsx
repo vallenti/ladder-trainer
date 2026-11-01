@@ -49,7 +49,7 @@ const App = () => {
     // Listen to app state changes (background/foreground)
     const subscription = AppState.addEventListener('change', nextAppState => {
       if (
-        appState.current.match(/active/) &&
+        appState.current === 'active' &&
         nextAppState.match(/inactive|background/)
       ) {
         // App is going to background - pause active workout
@@ -98,7 +98,6 @@ const App = () => {
     <PaperProvider theme={currentTheme}>
       <StatusBar
         barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}
-        backgroundColor={currentTheme.colors.surface}
       />
       <NavigationContainer theme={navigationTheme} ref={navigationRef}>
         <AppNavigator />

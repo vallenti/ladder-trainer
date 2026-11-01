@@ -12,19 +12,18 @@
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "outDir": "./dist",
-    "baseUrl": "./src",
     "paths": {
       "@components/*": [
-        "components/*"
+        "./src/components/*"
       ],
       "@screens/*": [
-        "screens/*"
+        "./src/screens/*"
       ],
       "@navigation/*": [
-        "navigation/*"
+        "./src/navigation/*"
       ],
       "@types/*": [
-        "types/*"
+        "./src/types/*"
       ]
     }
   },

@@ -14,19 +14,19 @@ LadFit is a React Native / Expo mobile application (iOS + Android) for creating,
 
 | Layer | Technology | Version |
 |---|---|---|
-| Runtime | Expo (managed workflow) | ~54.0 |
-| UI Framework | React Native | ^0.81 |
-| Language | TypeScript | ~5.9 |
+| Runtime | Expo (managed workflow) | ^58.0.22 |
+| UI Framework | React Native | 0.88.1 |
+| Language | TypeScript | ~6.0.3 |
 | State Management | Zustand | ^5.0 |
 | UI Component Library | React Native Paper (MD3) | ^5.14 |
 | Navigation | React Navigation v7 | ^7.x |
 | Persistence | AsyncStorage | ^2.2 |
-| Audio | Expo AV | ~14.0 |
-| Haptics | Expo Haptics | ~15.0 |
-| Sharing | Expo Sharing + expo-file-system | ~14.0 / ~19.0 |
-| Screenshot | react-native-view-shot | 4.0.3 |
+| Audio | Expo Audio | ~58.0.11 |
+| Haptics | Expo Haptics | ~58.0.7 |
+| Sharing | Expo Sharing + expo-file-system | ~58.0.21 / ~58.0.13 |
+| Screenshot | react-native-view-shot | 6.1.1 |
 | Date Utilities | date-fns | ^4.1 |
-| Gesture Handling | react-native-gesture-handler + reanimated | ~2.28 / ~4.1 |
+| Gesture Handling | react-native-gesture-handler + reanimated | ~3.3 / 4.7.1 |
 | HTTP Client | axios | ^1.13 (present but unused) |
 
 ---
@@ -88,7 +88,7 @@ src/
     ├── calculations.ts         # formatTime, getExercisesForRound, calculateTotalReps
     ├── ladderStrategies.ts     # Strategy pattern for all 8 ladder types
     ├── shareUtils.ts           # Screenshot-to-share via expo-sharing
-    ├── soundUtils.ts           # Programmatic WAV beep generation (expo-av)
+    ├── soundUtils.ts           # Programmatic WAV beep generation (expo-audio)
     └── storage.ts              # AsyncStorage wrappers with data migration
 ```
 
@@ -179,7 +179,7 @@ Both `workoutStore` and `workoutHistoryStore` include inline migration logic tha
 
 ## Audio System
 
-`soundUtils.ts` generates raw WAV audio data URIs programmatically (sine wave, 44100 Hz sample rate) and plays them via `expo-av`. This avoids bundling audio asset files. Frequency and duration are configurable.
+`soundUtils.ts` generates WAV bytes programmatically (sine wave, 44100 Hz sample rate), writes them to temporary cache files with `expo-file-system`, and plays them via `expo-audio`. This avoids bundling audio asset files. Frequency and duration are configurable.
 
 ---
 
@@ -196,6 +196,6 @@ Both `workoutStore` and `workoutHistoryStore` include inline migration logic tha
 3. **`ExampleComponent.tsx` is scaffold code** — should be removed.
 4. **`navigation.any` in `types/index.ts`** — `HomeScreenProps.navigation` typed as `any`.
 5. **No test suite** — Jest is configured in `package.json` but no test files exist.
-6. **`@types/react-native` version mismatch** — pinned to `0.73.0` while React Native is `^0.81.5`.
+6. **React Native types:** supplied by React Native 0.88; the separate `@types/react-native` package has been removed.
 7. **No error boundary** — unhandled errors in render will crash the app silently.
 8. **No offline-resilience strategy** — AsyncStorage errors are swallowed with `console.error`.

@@ -36,7 +36,7 @@
 
 - [ ] **Add ESLint + Prettier configuration** — enforce code style automatically
 - [ ] **Add unit test suite** — Jest tests for ladder strategies, calculations, and stores
-- [ ] **Fix `@types/react-native` version** — align with React Native 0.81.x
+- [x] **Fix `@types/react-native` version** — removed the legacy type package; SDK 58 uses React Native 0.88 built-in types.
 - [ ] **Remove dead dependencies** — `axios`, `HomeScreen.tsx`, `ExampleComponent.tsx`
 - [ ] **Add React Error Boundary** — prevent unhandled render errors from crashing app
 - [ ] **Haptic feedback on round completion** — use `expo-haptics` (dependency already installed)

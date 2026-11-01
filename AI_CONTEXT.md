@@ -4,7 +4,7 @@ This is the entry point for coding agents. It describes the repository as implem
 
 ## Product and runtime
 
-LadFit is an offline-first Expo 54 / React Native 0.81 application for creating, running, recording, and sharing functional-fitness workouts. It has no backend, accounts, synchronization, analytics, or network requirement. Device data is JSON in AsyncStorage and application state is held in five Zustand stores.
+LadFit is an offline-first Expo 58 / React Native 0.88 application for creating, running, recording, and sharing functional-fitness workouts. It has no backend, accounts, synchronization, analytics, or network requirement. Device data is JSON in AsyncStorage and application state is held in five Zustand stores.
 
 The supported user journey is:
 
