@@ -6,6 +6,7 @@ Use this index to find an entire implementation slice. File names are relative t
 |---|---|---|---|
 | App bootstrap | `App.tsx` | theme, history, exercise, paused-session loads | each owning store |
 | Template list/tabs | `screens/workouts/WorkoutListScreen.tsx`, `components/WorkoutCard.tsx` | `store/workoutStore.ts` | `utils/storage.ts` |
+| Template name search | `WorkoutListScreen.tsx` | Screen-local query and `utils/workoutSearch.ts` | Filtered list for the active tab |
 | Create/edit template | `CreateEditWorkoutScreen.tsx`, exercise input components | validation in screen; `ladderDefaults.ts`; workout/exercise stores | workouts + auto-added catalog items |
 | Template details/preview | `WorkoutDetailsScreen.tsx` | manual preview formulas plus strategy semantics | none |
 | Benchmark seed/restore | list and settings screens | `benchmarkWorkouts.ts`, workout store | `storage.ts`; prefix `benchmark_` |

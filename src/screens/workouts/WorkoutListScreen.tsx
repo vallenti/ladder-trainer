@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
-import { Button, Text, Appbar, useTheme, Dialog, Portal } from 'react-native-paper';
+import { ActivityIndicator, Appbar, Button, Dialog, Portal, Searchbar, Text, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { useWorkoutStore } from '../../store/workoutStore';
 import WorkoutCard from '../../components/WorkoutCard';
-import { spacing } from '../../constants/theme';
+import { borderRadius, spacing } from '../../constants/theme';
 import { Template } from '../../types';
+import { filterWorkoutsByName } from '../../utils/workoutSearch';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 type TabValue = 'custom' | 'benchmark';
@@ -14,7 +15,6 @@ const WorkoutListScreen: React.FC = () => {
   const theme = useTheme();
   const navigation = useNavigation();
   const { 
-    workouts, 
     loadWorkouts, 
     isLoading, 
     restoreBenchmarks,
@@ -24,10 +24,14 @@ const WorkoutListScreen: React.FC = () => {
   
   const [activeTab, setActiveTab] = useState<TabValue>('custom');
   const [restoreDialogVisible, setRestoreDialogVisible] = useState(false);
+  const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   
-  const customWorkouts = getCustomWorkouts();
-  const benchmarkWorkouts = getBenchmarkWorkouts();
-  const displayedWorkouts = activeTab === 'custom' ? customWorkouts : benchmarkWorkouts;
+  const tabWorkouts = activeTab === 'custom' ? getCustomWorkouts() : getBenchmarkWorkouts();
+  const displayedWorkouts = filterWorkoutsByName(tabWorkouts, searchQuery);
+  const hasActiveSearch = searchQuery.trim() !== '';
+  const showSearchIndicator = hasActiveSearch && !isSearchVisible;
+  const showSearchLabel = showSearchIndicator ? 'Show workout search, search active' : 'Show workout search';
 
   useEffect(() => {
     loadWorkouts();
@@ -61,6 +65,14 @@ const WorkoutListScreen: React.FC = () => {
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
         <Appbar.Content title="Workouts" />
+        <Appbar.Action
+          icon={isSearchVisible ? 'chevron-up' : 'magnify'}
+          accessibilityLabel={isSearchVisible ? 'Hide workout search' : showSearchLabel}
+          accessibilityState={{ expanded: isSearchVisible }}
+          color={showSearchIndicator ? theme.colors.onPrimaryContainer : undefined}
+          style={showSearchIndicator ? { backgroundColor: theme.colors.primaryContainer } : undefined}
+          onPress={() => setIsSearchVisible(visible => !visible)}
+        />
         {activeTab === 'benchmark' && (
           <Appbar.Action 
             icon="restore" 
@@ -121,6 +133,25 @@ const WorkoutListScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
+      {isSearchVisible && (
+        <View style={[styles.searchContainer, { backgroundColor: theme.colors.surface }]}>
+          <Searchbar
+            placeholder="Search by workout name"
+            accessibilityLabel="Search by workout name"
+            clearAccessibilityLabel="Clear workout search"
+            autoFocus
+            autoCorrect={false}
+            autoCapitalize="none"
+            onChangeText={setSearchQuery}
+            value={searchQuery}
+            style={[styles.searchBar, { backgroundColor: theme.colors.surfaceVariant }]}
+            iconColor={theme.colors.onSurfaceVariant}
+            inputStyle={styles.searchInput}
+            elevation={0}
+          />
+        </View>
+      )}
+
       <FlatList
         data={displayedWorkouts}
         keyExtractor={(item) => item.id}
@@ -132,9 +163,24 @@ const WorkoutListScreen: React.FC = () => {
           />
         )}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
         ListEmptyComponent={
           <View style={styles.emptyListContainer}>
-            {activeTab === 'custom' ? (
+            {isLoading ? (
+              <ActivityIndicator accessibilityLabel="Loading workouts" />
+            ) : hasActiveSearch ? (
+              <>
+                <Text accessibilityLiveRegion="polite" variant="headlineSmall" style={styles.emptyText}>
+                  No workouts found
+                </Text>
+                <Text variant="bodyLarge" style={[styles.emptyListText, { color: theme.colors.onSurfaceVariant }]}>
+                  Try a different workout name.
+                </Text>
+                <Button mode="text" style={styles.emptyButton} onPress={() => setSearchQuery('')}>
+                  Clear search
+                </Button>
+              </>
+            ) : activeTab === 'custom' ? (
               <>
                 <Text variant="headlineSmall" style={styles.emptyText}>No workouts yet</Text>
                 <Text variant="bodyLarge" style={[styles.emptyListText, { color: theme.colors.onSurfaceVariant }]}>
@@ -221,6 +267,16 @@ const styles = StyleSheet.create({
     left: 40,
     right: 30,
     height: 2,
+  },
+  searchContainer: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  searchBar: {
+    borderRadius: borderRadius.md,
+  },
+  searchInput: {
+    fontSize: 14,
   },
   listContent: {
     paddingVertical: spacing.md,

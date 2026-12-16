@@ -81,6 +81,12 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 - Completion calculates `totalTime` from session start to end, prepends history, removes the paused key, and clears active state. Confirm whether pause/rest exclusion is intended before changing timing formulas.
 - Stop/discard removes paused state and does not add history.
 
+## Workout list search
+
+- My Workouts and Benchmarks search the current tab by workout name. Matches are case-insensitive substrings, and leading and trailing spaces in the query are ignored.
+- All matching workouts are shown in the existing list order, including workouts with duplicate names. Numeric input is matched as text in the workout name.
+- The query remains active when switching tabs or collapsing the search bar. Clearing it restores the full list for the current tab. The query is held in screen state.
+
 ## History and sharing
 
 - Only completed workouts are added by the active store.
