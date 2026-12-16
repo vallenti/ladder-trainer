@@ -5,6 +5,10 @@
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
+    "phone": "node scripts/phone.cjs",
+    "phone:pair": "node scripts/phone.cjs pair",
+    "phone:build": "node scripts/phone.cjs build",
+    "build:apk": "npx --yes eas-cli@latest build --platform android --profile preview",
     "ios": "expo start --ios",
     "web": "expo start --web",
     "eject": "expo eject",

@@ -79,7 +79,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
       } : ladderType === 'chipper' ? {
         fixedReps: 0
       } : ladderType === 'forreps' ? {
-        repsPerRound: 0
+        repsPerRound: 1
       } : {})
     }]
   );
@@ -148,7 +148,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
           stepSize: 0,
         }),
         ...(ladderType === 'forreps' && {
-          repsPerRound: 0,
+          repsPerRound: 1,
         }),
         ...(ladderType === 'emom' && { repsPerRound: 1 }),
       };
@@ -243,11 +243,11 @@ const CreateEditWorkoutScreen: React.FC = () => {
             stepSize: ex.stepSize || 0
           };
         } else if (ladderType === 'forreps') {
-          // Add forreps fields if not present
+          // Match the rep stepper's displayed default for unset or zero counts.
           const { direction, startingReps: exStartingReps, stepSize: exStepSize, fixedReps, ...rest } = ex;
           return {
             ...rest,
-            repsPerRound: ex.repsPerRound || 0
+            repsPerRound: ex.repsPerRound || 1
           };
         } else if (ladderType === 'emom') {
           const { direction, startingReps: exStartingReps, stepSize: exStepSize, fixedReps, ...rest } = ex;
@@ -335,7 +335,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
           stepSize: 0,
         }),
         ...(ladderType === 'forreps' && {
-          repsPerRound: 0,
+          repsPerRound: 1,
         }),
       };
       setExercises([...exercises, newExercise]);

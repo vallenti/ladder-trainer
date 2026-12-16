@@ -29,6 +29,11 @@ DerivedData
 .externalNativeBuild
 .cxx
 android/app/release
+*.apk
+*.aab
+*.jks
+*.keystore
+credentials.json
 
 # Node
 node_modules/
