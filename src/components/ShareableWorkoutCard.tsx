@@ -228,9 +228,13 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   exerciseName: {
+    flex: 1,
+    marginRight: 12,
     fontSize: 26,
   },
   exerciseTotal: {
+    maxWidth: '62%',
+    textAlign: 'right',
     fontSize: 26,
     fontWeight: 'bold',
   },

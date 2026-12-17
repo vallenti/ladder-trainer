@@ -1,3 +1,4 @@
+import { ruleLabels } from '../utils/workoutSetup';
 import React, { useRef } from 'react';
 import { Keyboard, ScrollViewInstance, StyleSheet, View, ViewInstance } from 'react-native';
 import { Button, IconButton, SegmentedButtons, Text, TextInput, useTheme } from 'react-native-paper';
@@ -15,6 +16,7 @@ type AmountField = 'fixedAmount' | 'amountPerRound' | 'startingAmount' | 'stepSi
 type AmountDraft = Pick<Exercise, AmountField | 'direction' | 'distanceMode' | 'measurement'>;
 
 interface Props {
+  grouped?: boolean;
   exercise: Exercise;
   mode: LadderType | 'buy-in-out';
   onChange: (exercise: Exercise) => void;
@@ -26,7 +28,7 @@ interface Props {
 
 const presets = [400, 800, 1000, 5000];
 
-export default function ExerciseInput({ exercise, mode, onChange, onDelete, onMoveUp, onMoveDown, scrollViewRef }: Props) {
+export default function ExerciseInput({ grouped, exercise, mode, onChange, onDelete, onMoveUp, onMoveDown, scrollViewRef }: Props) {
   const theme = useTheme();
   const containerRef = useRef<ViewInstance>(null);
   const drafts = useRef<Partial<Record<ExerciseMeasurement['type'], AmountDraft>>>({});
@@ -45,9 +47,10 @@ export default function ExerciseInput({ exercise, mode, onChange, onDelete, onMo
     : mode === 'emom' ? `${title} per interval` : `${title} per round`;
 
   const updateMeasurement = (next: ExerciseMeasurement, name = exercise.name, keepLoad = true) => {
+    const bodyweightPercent = keepLoad ? exercise.bodyweightPercent : undefined;
     const load = keepLoad ? exercise.load : undefined;
     if (measurement.type === next.type) {
-      onChange({ ...exercise, name, load, measurement: next });
+      onChange({ ...exercise, name, load, bodyweightPercent, measurement: next });
       return;
     }
 
@@ -65,7 +68,7 @@ export default function ExerciseInput({ exercise, mode, onChange, onDelete, onMo
       distanceMode: undefined,
       ...previous,
       name,
-      load,
+      load, bodyweightPercent,
       measurement: previous?.measurement ?? next,
     });
   };
@@ -192,6 +195,11 @@ export default function ExerciseInput({ exercise, mode, onChange, onDelete, onMo
           )}
         </View>
       )}
+      {grouped && <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+        {(Object.keys(ruleLabels) as Array<keyof typeof ruleLabels>).map(rule =>
+          <Button key={rule} compact mode={(exercise.workRule ?? 'shared') === rule ? 'contained' : 'text'}
+            onPress={() => onChange({ ...exercise, workRule: rule })}>{ruleLabels[rule]}</Button>)}
+      </View>}
       <LoadInput exercise={exercise} onChange={onChange} />
     </View>
   );

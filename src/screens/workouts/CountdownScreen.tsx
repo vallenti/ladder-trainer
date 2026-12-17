@@ -7,11 +7,7 @@ import { useWorkoutStore } from '../../store/workoutStore';
 import { playShortBeep, playLongBeep } from '../../utils/soundUtils';
 import * as Haptics from 'expo-haptics';
 
-type RouteParams = {
-  Countdown: {
-    workoutId: string;
-  };
-};
+import type { RootStackParamList as RouteParams } from '../../types/navigation';
 
 const CountdownScreen: React.FC = () => {
   const theme = useTheme();
@@ -21,7 +17,9 @@ const CountdownScreen: React.FC = () => {
   const { startWorkout } = useActiveWorkoutStore();
   const [countdown, setCountdown] = useState(5);
 
-  const template = getWorkout(route.params.workoutId);
+  const original = getWorkout(route.params.workoutId);
+  const template = React.useMemo(() => original && route.params.prepared
+    ? { ...route.params.prepared, createdAt: original.createdAt } : original, [original, route.params.prepared]);
   const { isMuted } = useActiveWorkoutStore();
 
   useEffect(() => {

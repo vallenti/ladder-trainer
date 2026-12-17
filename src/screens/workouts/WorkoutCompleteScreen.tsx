@@ -137,7 +137,7 @@ const WorkoutCompleteScreen: React.FC<RootStackScreenProps<'WorkoutComplete'>> =
         <View style={styles.header}>
           <MaterialCommunityIcons name="check-circle" size={60} color={theme.colors.tertiary} />
           <Text variant="headlineMedium" style={styles.title}>
-            Workout Complete!
+            Workout Complete!{(completedWorkout.variant || completedWorkout.participation) ? '\n' + completedWorkout.templateName : ''}
           </Text>
           <View style={styles.totalTimeContainer}>
             <Text variant="displaySmall" style={[styles.totalTime, { color: theme.colors.primary }]}>
@@ -196,7 +196,7 @@ const WorkoutCompleteScreen: React.FC<RootStackScreenProps<'WorkoutComplete'>> =
                 <View style={styles.tabContent}>
                   {result.entries.map(({ key, name, exercise, amount }) => (
                     <View key={key} style={[styles.exerciseSummaryItem, { borderBottomColor: theme.colors.outline }]}>
-                      <Text variant="bodyLarge">{name}</Text>
+                      <Text variant="bodyLarge" style={styles.exerciseName}>{name}</Text>
                       <Text variant="bodyLarge" style={[styles.exerciseTotalText, { color: theme.colors.tertiary }]}>
                         {formatExerciseTotal(exercise, amount)}
                       </Text>
@@ -379,7 +379,13 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
   },
+  exerciseName: {
+    flex: 1,
+    marginRight: spacing.sm,
+  },
   exerciseTotalText: {
+    maxWidth: '62%',
+    textAlign: 'right',
     fontWeight: 'bold',
   },
   roundItem: {

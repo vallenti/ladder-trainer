@@ -9,11 +9,14 @@ AsyncStorage contains JSON. Measurement entries identify their format by the pre
 | `@workouts` | `Template[]` | `storage.ts` / workout store |
 | `@workout_history` | `Workout[]` | `storage.ts` / history store |
 | `@benchmarks_initialized` | string `"true"` | `storage.ts` |
-| `@benchmark_catalog_revision` | decimal string, currently `"3"` | `storage.ts` |
+| `@benchmark_catalog_revision` | decimal string, currently `"4"` | `storage.ts` |
+| `@workout_bodyweight` | Optional local bodyweight string and unit | WorkoutSetup |
 | `@exercise_catalog` | `ExerciseCatalogItem[]` | exercise store |
 | `@exercises_initialized` | string `"true"` | exercise store |
 | `@ladder_trainer_theme_mode` | `"light" | "dark"` | theme store |
 | `@ladder_trainer_paused_workout` | `PausedWorkoutState` | active store |
+
+Revision 4 adds optional template variants (named alternate schedules), participation mode, instructions, exercise bodyweightPercent and workRule. Session snapshots store the selected variant label, participation and resolved exercise loads. Older records default to solo with no variant.
 
 An absent revision on an initialized device means revision 1. On a fresh install it means revision 0. Updates retain existing template records, append only previously unoffered batches by stable ID and verify storage before writing the revision. A retry skips IDs already present. The original Cindy template can supply AMRAP targets through its saved per-round amounts when the newer starting amount is missing.
 

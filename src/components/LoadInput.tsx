@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Switch, Text, TextInput, useTheme } from 'react-native-paper';
 import { Exercise, WeightUnit } from '../types';
@@ -13,18 +13,17 @@ const LoadInput: React.FC<Props> = ({ exercise, onChange }) => {
   const theme = useTheme();
   const catalogItem = useExerciseStore(state => state.exercises.find(item => item.name.toLowerCase() === exercise.name.trim().toLowerCase()));
   const preferredUnit = useSettingsStore(state => state.preferredWeightUnit);
-  const [enabled, setEnabled] = useState(Boolean(exercise.load));
+  const relative = exercise.bodyweightPercent !== undefined;
+  const enabled = relative || Boolean(exercise.load);
   const unit = exercise.load?.displayUnit ?? preferredUnit;
   const value = exercise.load ? String(roundedDisplayWeight(exercise.load.valueKg, unit)) : '';
 
-  useEffect(() => setEnabled(Boolean(exercise.load)), [exercise.load]);
   // An exercise typed directly into a workout is not in the catalog yet, so let
   // the user decide here. Saving the workout then adds it to the catalog.
-  if (catalogItem && !catalogItem.supportsLoad) return null;
+  if (!enabled && catalogItem && !catalogItem.supportsLoad) return null;
 
   const toggle = (next: boolean) => {
-    setEnabled(next);
-    onChange(next ? { ...exercise, load: { valueKg: 0, displayUnit: preferredUnit } } : { ...exercise, load: undefined });
+    onChange(next ? { ...exercise, load: { valueKg: 0, displayUnit: preferredUnit } } : { ...exercise, load: undefined, bodyweightPercent: undefined });
   };
   const setValue = (text: string) => {
     const parsed = Number(text.replace(',', '.'));
@@ -37,7 +36,17 @@ const LoadInput: React.FC<Props> = ({ exercise, onChange }) => {
   };
   return <View style={styles.container}>
     <View style={styles.header}><Text variant="bodyMedium">External load</Text><Switch value={enabled} onValueChange={toggle} /></View>
-    {enabled && <View style={styles.row}>
+    {enabled && <View style={styles.header}>
+      <Text>Percentage of bodyweight</Text>
+      <Switch value={relative} onValueChange={next => onChange({ ...exercise,
+        bodyweightPercent: next ? 100 : undefined,
+        load: next ? undefined : { valueKg: 0, displayUnit: preferredUnit },
+      })} />
+    </View>}
+    {relative && <TextInput label="Bodyweight (%)" keyboardType="number-pad" mode="outlined"
+      value={String(exercise.bodyweightPercent || '')}
+      onChangeText={text => onChange({ ...exercise, bodyweightPercent: Number(text.replace(/\D/g, '')) })} />}
+    {enabled && !relative && <View style={styles.row}>
       <TextInput label="Load" mode="outlined" keyboardType="decimal-pad" value={value} onChangeText={setValue} style={styles.input} />
       <TouchableOpacity
         onPress={toggleUnit}

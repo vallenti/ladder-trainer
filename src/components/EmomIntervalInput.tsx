@@ -6,6 +6,7 @@ import { spacing } from '../constants/theme';
 import ExerciseInput from './ExerciseInput';
 
 interface Props {
+  grouped?: boolean;
   interval: EmomInterval;
   onChangeExercise: (exercise: Exercise) => void;
   onDelete: () => void;
@@ -17,7 +18,7 @@ interface Props {
   canMoveDown: boolean;
 }
 
-const EmomIntervalInput: React.FC<Props> = ({ interval, onChangeExercise, onDelete, onDuplicate, onMoveUp, onMoveDown, canDelete, canMoveUp, canMoveDown }) => {
+const EmomIntervalInput: React.FC<Props> = ({ grouped, interval, onChangeExercise, onDelete, onDuplicate, onMoveUp, onMoveDown, canDelete, canMoveUp, canMoveDown }) => {
   const theme = useTheme();
   if (interval.type === 'work') {
     const exercise = interval.exercises[0];
@@ -29,7 +30,7 @@ const EmomIntervalInput: React.FC<Props> = ({ interval, onChangeExercise, onDele
           <IconButton icon="arrow-down" disabled={!canMoveDown} onPress={onMoveDown} accessibilityLabel="Move interval down" />
           <IconButton icon="content-copy" onPress={onDuplicate} accessibilityLabel="Duplicate interval" />
         </View>
-        <ExerciseInput
+        <ExerciseInput grouped={grouped}
           exercise={exercise}
           onChange={onChangeExercise}
           onDelete={canDelete ? onDelete : undefined}

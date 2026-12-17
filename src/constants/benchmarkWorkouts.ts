@@ -1,3 +1,4 @@
+import { SETUP_CATALOG } from "./benchmarks/setup";
 import { Exercise, Template } from '../types';
 import { GIRLS_CATALOG } from './benchmarks/girls';
 import { HEROES_CATALOG } from './benchmarks/heroes';
@@ -496,6 +497,9 @@ const releases = [
   LONG_HERO_CATALOG.map(({ key, name, schedule }) => ({
     ...schedule, name, id: BENCHMARK_ID_PREFIX + 'cf_' + key,
   })),
+  SETUP_CATALOG.map(({ key, name, schedule }) => ({
+    ...schedule, name, id: BENCHMARK_ID_PREFIX + 'cf_' + key,
+  })),
 ];
 export const BENCHMARK_REVISION = releases.length;
 export const BENCHMARK_WORKOUTS = releases.flat();
@@ -516,6 +520,10 @@ export const generateBenchmarkWorkouts = (afterRevision = 0): Template[] => {
   const now = new Date();
   return releases.slice(afterRevision).flat().map(workout => ({
     ...workout,
+    ...('variants' in workout && workout.variants ? { variants: workout.variants.map(({ label, schedule }) => ({
+      label, schedule: { ...schedule, exercises: schedule.exercises.map(copyExercise),
+        buyInOutExercise: schedule.buyInOutExercise && copyExercise(schedule.buyInOutExercise) },
+    })) } : {}),
     exercises: workout.exercises.map(copyExercise),
     buyInOutExercise: workout.buyInOutExercise && copyExercise(workout.buyInOutExercise),
     isBenchmark: true,

@@ -71,7 +71,11 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
   startWorkout: (template: Template) => {
     const workout: Workout = {
       id: Date.now().toString(),
-      templateName: template.name,
+      templateName: [template.name, template.variant,
+        template.participation === 'partner' ? 'Partner score' : template.participation === 'team' ? 'Team score' : undefined,
+      ].filter(Boolean).join(' · '),
+      participation: template.participation,
+      variant: template.variant,
       ...structuredExerciseSnapshot(template),
       restPeriodSeconds: template.restPeriodSeconds,
       ladderType: template.ladderType,

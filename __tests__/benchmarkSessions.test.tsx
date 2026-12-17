@@ -123,3 +123,14 @@ it('resumes TPT9000 at station 37 and saves all stations with one elapsed time',
   expect(result.entries).toHaveLength(37);
   expect(result.totalDistance).toBe('1 km');
 });
+
+it('ends Laura with one partner score after 21 minutes', async () => {
+  await start('Laura');
+  await press('Complete Round');
+  jest.setSystemTime(Date.now() + 1260000 - 100);
+  await act(async () => { jest.advanceTimersByTime(100); });
+  const sessions = useWorkoutHistoryStore.getState().workoutHistory;
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).toMatchObject({ participation: 'partner', templateName: expect.stringContaining('Partner score') });
+  expect(getWorkoutResult(sessions[0]).entries.map(e => e.amount)).toEqual([30, 20, 10]);
+});

@@ -765,6 +765,8 @@ const styles = StyleSheet.create({
   },
   exerciseLabel: { flex: 1, flexShrink: 1 },
   exerciseTotal: {
+    maxWidth: '62%',
+    textAlign: 'right',
     fontWeight: '600',
   },
   roundItem: {

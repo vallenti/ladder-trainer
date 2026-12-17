@@ -1,3 +1,4 @@
+import { exerciseLabel } from '../../utils/workoutSetup';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, ScrollView, StyleSheet, Platform, BackHandler, useWindowDimensions, Animated } from 'react-native';
 import { Text, Button, Card, ProgressBar, Appbar, Portal, Dialog, IconButton, useTheme } from 'react-native-paper';
@@ -501,7 +502,7 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
                   <View key={exercise.position} style={[styles.exerciseRow, { borderBottomColor: theme.colors.outline }]}>
                     <View style={styles.amountContainer}><Text variant="titleLarge" style={[styles.amount, { color: theme.colors.primary }]}>{formatAmount(exercise.measurement, amount)}</Text></View>
                     <Text variant="bodyLarge" style={styles.exerciseName}>
-                      {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
+                      {exerciseLabel(exercise)}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
                     </Text>
                   </View>
                 ))}
@@ -562,7 +563,7 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
                         isCurrent && { fontWeight: 'bold' },
                         isCompleted && { textDecorationLine: 'line-through', opacity: 0.6 }
                       ]}>
-                        {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
+                        {exerciseLabel(exercise)}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
                       </Text>
                     </View>
                   );
@@ -616,7 +617,7 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
                         { color: theme.colors.onSurface },
                         isNewExercise && { fontWeight: 'bold' }
                       ]}>
-                        {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
+                        {exerciseLabel(exercise)}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
                       </Text>
                     </View>
                   );

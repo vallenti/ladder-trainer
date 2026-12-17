@@ -4,7 +4,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 
 export type RootStackParamList = {
   HomeTabs: NavigatorScreenParams<HomeTabParamList>;
-  Countdown: { workoutId: string };
+  Countdown: { workoutId: string; prepared?: Omit<import('./index').Template, 'createdAt'> };
   ActiveWorkout: { workoutId: string };
   Rest: { workoutId: string; restDuration?: number; nextPhase?: 'main' | 'buyout' };
   WorkoutComplete: { workoutId: string; showPartialRoundInput?: boolean };
@@ -19,7 +19,7 @@ export type HomeTabParamList = {
 
 export type WorkoutStackParamList = {
   WorkoutList: undefined;
-  CreateEditWorkout: { workoutId?: string };
+  CreateEditWorkout: { workoutId?: string; copyId?: string; variant?: string };
   WorkoutDetails: { workoutId: string };
 };
 

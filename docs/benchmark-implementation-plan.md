@@ -1,9 +1,9 @@
 # CrossFit benchmark implementation plan
 
-**Catalog revision 3**
+**Catalog revision 4**
 [Open the searchable list of all 302 workouts](../crossfit-benchmark-review.html)
 
-**Phases 1A, 1B and 3 are implemented.** The app includes 246 of the 302 reviewed workouts. A clean installation includes 258 built-ins in total. Phase 2 and Phases 4–6 cover the remaining 56.
+**Phases 1A, 1B, 2 and 3 are implemented.** The app includes 261 of the 302 reviewed workouts. A clean installation includes 273 built-ins in total. Phases 4 through 6 cover the remaining 41.
 
 “In app” means present in the built-in seed in this workspace. The 14 existing templates include **Fran** (`benchmark_0`) and **Cindy** (`benchmark_10`). The 12 other built-ins are outside this review. A user may have edited or removed either benchmark locally.
 
@@ -12,14 +12,14 @@
 | Existing | — | 2 | Fran and Cindy |
 | 1A · implemented | 196 | 198 | Current ladder types and score tracking |
 | 1B · implemented | 34 | 232 | 33 AMRAPs and Hidalgo with transition rests |
-| 2 | 15 | 247 | Explicit setup for loads, splits or shared clocks |
+| 2 · implemented | 15 | 247 | Explicit setup for loads, splits or shared clocks |
 | 3 · implemented | 14 | 261 | Longer ordered sequences and repeated circuits |
 | 4 | 16 | 277 | Multiple movements per interval and actual performance scores |
 | 5 | 14 | 291 | Independent starts and finishes, then linked timed blocks |
 | 6 | 11 | 302 | Interruptions, cumulative targets and team rules |
 | **Total new** | **300** | **302** | Each entry has one delivery phase |
 
-Cumulative counts in the table follow the original phase order. Phase 3 was delivered before Phase 2. Phase 2 delivers labeled versions with manual setup. Later improvements to those versions do not add another entry. In the report, combine **In app → No** with a phase or ladder type to see the remaining work.
+Cumulative counts in the table follow the original phase order. Phase 3 was delivered before Phase 2. Phase 2 delivers labeled versions with load calculation, variants and shared clocks. Later improvements to those versions do not add another entry. In the report, combine **In app → No** with a phase or ladder type to see the remaining work.
 
 ## Phase 1A · Publish the entire ready collection
 
@@ -38,7 +38,7 @@ Cumulative counts in the table follow the original phase order. Phase 3 was deli
 - The original IDs remain `benchmark_0` through `benchmark_13`. The Girls, Heroes and other tests in `src/constants/benchmarks/` have permanent keys and source links. Shared builders produce the existing template shapes.
 - The storage upgrade adds only new releases and verifies the write before recording revision 2. A retry skips existing IDs. Only explicit Restore resets earlier built-ins. User-created benchmarks, completed sessions and paused sessions are independent.
 - Metric targets store whole meters. Imperial distances use exact custom units. Paired Rx loads and heights appear in the movement labels, with women’s values first. Enter the actual weight for tracking. Justin, Miron, Ned, Sham and Zeus also have bodyweight instructions in the official details. These templates leave relative loads for the athlete to enter.
-- Automated checks cover fresh installs, upgrades, deletion, edited and custom templates, restore, failed writes, retries, every added template’s progression and totals, and the report’s correspondence with the catalog. Physical device verification remains open.
+- Automated checks cover fresh installs, upgrades, deletion, edited and custom templates, restore, failed writes, retries, every added template’s progression and totals, and the report’s correspondence with the catalog. See the Android device checks below.
 
 ## Phase 1B · 34 additional templates
 
@@ -47,15 +47,22 @@ Cumulative counts in the table follow the original phase order. Phase 3 was deli
 - **Hidalgo** uses two mile-based runs around five stations. A screen test skips the first 120-second rest and runs the second to expiry, then checks the seven recorded segments.
 - **Laura and Otis** stay in Phase 2 due to their partner and bodyweight setup.
 
-## Phase 2 · Offer 15 explicitly labeled versions
+## Phase 2 - Implemented in revision 4
 
-| Group | Workouts | First implementation | Later enhancement |
-|---|---|---|---|
-| Relative loads · 4 | Linda, Lyla, Otis, Owen | Show the multiplier, enter the actual load and snapshot it. Verify Otis increases each round. | Optional bodyweight entry with rounding and override |
-| Partitioning · 4 | Clovis, Liam, Murph, Spehar | Offer a named fixed split or straight-through option. Murph can use 20 rounds of 5/10/15 between mile runs. | Allow independent remaining totals and arbitrary sets |
-| Shared clock · 7 | Eva Strong, Horton, Laura, Martin, McCartney, Partner Weston, Ryan Comas | Label shared, individual and synchronized work. Use one device and manual handoffs. Verify Laura at the time cap. | Track individual work and role changes in Phase 6 |
+- Linda, Lyla, Otis and Owen use bodyweight percentages. Martin also uses this setup. Choose kg or lb, round the calculated loads or enter overrides. Remembering bodyweight locally is optional.
+- Clovis, Liam, Murph and Spehar have fixed splits and straight-through options. Select a variant before countdown or copy it to a custom workout. Free partitioning remains in Phase 6.
+- Eva Strong, Horton, Laura, Martin, McCartney, Partner Weston and Ryan Comas have one shared score and manual handoffs. Ryan Comas includes three cardio choices. Individual contributions remain in Phase 6.
+- Session snapshots retain variant, participation, movement rules and actual loads. History and sharing label group results. The app has no separate personal-record ranking system.
 
-**Release criterion** — the template name or instructions make the selected version clear before countdown. A shared score must not imply individual attribution. Never silently assign a bodyweight load.
+### Android device checks - 2026-12-17
+
+LadFit Local release build on a Galaxy S24, using simulated completions.
+
+- Linda blocked an empty setup. At 81 kg, rounding to 2.5 kg produced 122.5/80/60 kg. An 85 kg bench override survived a cold restart at round two. The timer resumed automatically. All three exercises recorded 55 reps.
+- Murph showed the straight-through sequence. The 10-round copy opened in the editor and the selected workout started with a mile and 10/20/30 reps.
+- Eva Strong showed individual, shared and synchronized work. Its five-round partner result clipped the clean and jerk total. After the layout fix and reinstall, the full 10 reps appeared.
+- Ryan Comas started with the selected 1,065 ft Versa Climb. TPT9000 displayed station 1 of 37 and the next movement.
+- Removed test sessions. Full AMRAP timeouts and later TPT9000 stations were covered by automated tests. No iOS testing.
 
 ## Phase 3 · Handle 14 longer sequences
 

@@ -1,3 +1,4 @@
+import { requiresSetup } from '../../utils/workoutSetup';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, View, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Dialog, Portal, Searchbar, Text, useTheme } from 'react-native-paper';
@@ -60,6 +61,7 @@ const WorkoutListScreen: React.FC = () => {
   };
 
   const handleStartWorkout = (workout: Template) => {
+    if (requiresSetup(workout)) return handleWorkoutPress(workout.id);
     // @ts-ignore
     navigation.navigate('Countdown', { workoutId: workout.id });
   };

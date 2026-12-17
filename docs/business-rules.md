@@ -99,7 +99,10 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 
 ## Benchmark and catalog rules
 
-- Fresh installs receive 258 built-ins. The original 14 keep their numeric IDs. The 244 additions use permanent `benchmark_cf_` keys. The 246 reviewed benchmarks include the original Fran and Cindy.
+- Quick start routes workouts requiring setup through Details. Percentage loads must resolve to positive actual weights. Bodyweight is remembered only on request.
+- A variant replaces the full schedule. Copying saves an independent user workout. Partner and team workouts use one shared clock, manual handoffs and a group score.
+
+- Fresh installs receive 273 built-ins. The original 14 keep their numeric IDs. The 259 additions use permanent `benchmark_cf_` keys. The 261 reviewed benchmarks include the original Fran and Cindy.
 - Catalog upgrades insert missing IDs from new releases only. User edits, previous deletions, custom benchmarks and matching names are preserved. History and paused sessions are independent.
 - `source` distinguishes built-ins from user templates. Legacy templates without a source fall back to the ID prefix. `isBenchmark` controls tab membership independently.
 - Restore replaces built-ins, including previously deleted ones, and keeps user templates.

@@ -1,3 +1,6 @@
+import WorkoutSetup from '../../components/WorkoutSetup';
+import { useSettingsStore } from '../../store/settingsStore';
+import { LoadSetup, prepareSession, requiresSetup, selectVariant } from '../../utils/workoutSetup';
 import React, { useState } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 import { Text, Button, Card, Appbar, Portal, Dialog, useTheme, Chip, Divider } from 'react-native-paper';
@@ -25,7 +28,12 @@ const WorkoutDetailsScreen: React.FC = () => {
   const { getWorkout, deleteWorkout, updateWorkout } = useWorkoutStore();
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
 
-  const workout = getWorkout(route.params.workoutId);
+  const base = getWorkout(route.params.workoutId);
+  const [variant, select] = useState<string>();
+  const preferred = useSettingsStore(s => s.preferredWeightUnit);
+  const [setup, update] = useState<LoadSetup>({ unit: preferred, bodyweight: '', overrides: {}, increment: 0.01 });
+  const workout = base && selectVariant(base, variant);
+  const prepared = workout && prepareSession(workout, setup);
 
   if (!workout) {
     return (
@@ -54,7 +62,7 @@ const WorkoutDetailsScreen: React.FC = () => {
 
   const handleStartWorkout = () => {
     // @ts-ignore
-    navigation.navigate('Countdown', { workoutId: workout.id });
+    navigation.navigate('Countdown', { workoutId: workout.id, prepared: prepared && { ...prepared, createdAt: undefined } });
   };
 
   const handleToggleBenchmark = async () => {
@@ -158,12 +166,18 @@ const WorkoutDetailsScreen: React.FC = () => {
           onPress={handleToggleBenchmark}
           accessibilityLabel={workout.isBenchmark ? 'Remove benchmark' : 'Mark as benchmark'}
         />
-        <Appbar.Action icon="pencil" onPress={handleEdit} />
+        {!base?.variants && <Appbar.Action icon="pencil" onPress={handleEdit} />}
         <Appbar.Action icon="delete" onPress={() => setDeleteDialogVisible(true)} />
       </Appbar.Header>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={styles.content}>
+          {base && requiresSetup(workout) && <WorkoutSetup base={base} workout={workout} setup={setup}
+            update={update} select={select} copy={() => {
+              // @ts-ignore Nested workout stack
+              navigation.navigate('CreateEditWorkout', { copyId: base.id, variant: workout.variant });
+            }} />}
+          {!prepared && <Text>Enter a positive weight for each load before starting.</Text>}
           {/* Header Info Card */}
           <Card style={[styles.headerCard, { backgroundColor: theme.colors.primaryContainer }]}>
             <Card.Content>
@@ -360,6 +374,7 @@ const WorkoutDetailsScreen: React.FC = () => {
       <View style={[styles.buttonContainer, { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.outline }]}>
         <Button
           mode="contained"
+          disabled={!prepared}
           onPress={handleStartWorkout}
           icon="play"
           style={styles.startButton}

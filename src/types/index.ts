@@ -31,12 +31,18 @@ export type ExerciseMeasurement =
   | { type: 'custom'; unit: string };
 
 export interface ExerciseLoad {
+  precise?: boolean;
   /** Canonical storage value. Keep this in kg to make conversions deterministic. */
   valueKg: number;
   displayUnit: WeightUnit;
 }
 
+export type Participation = 'solo' | 'partner' | 'team';
+export type WorkRule = 'individual' | 'shared' | 'synchronized' | 'alternating';
+
 export interface Exercise {
+  bodyweightPercent?: number;
+  workRule?: WorkRule;
   position: number; // One-based within a workout, or zero for buy-in/out.
   name: string; // "Wall Walk", "Row"
   measurement: ExerciseMeasurement;
@@ -60,7 +66,16 @@ export interface EmomInterval {
   exercises: Exercise[];
 }
 
+export type Variant = {
+  label: string;
+  schedule: Omit<Template, 'variants' | 'variant' | 'name' | 'id' | 'createdAt' | 'source' | 'isBenchmark'>;
+};
+
 export interface Template {
+  variants?: Variant[];
+  variant?: string;
+  participation?: Participation;
+  instructions?: string;
   id: string;
   name: string;
   exercises: Exercise[];
@@ -95,6 +110,8 @@ export interface Round {
 export type WorkoutStatus = 'incomplete' | 'completed';
 
 export interface Workout {
+  variant?: string;
+  participation?: Participation;
   id: string;
   templateName: string; // snapshot
   exercises: Exercise[]; // snapshot from template

@@ -1,3 +1,5 @@
+import { selectVariant } from '../../utils/workoutSetup';
+import type { Participation } from '../../types';
 import React, { useState, useEffect, useRef } from 'react';
 import { type ScrollViewInstance, View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Keyboard, Animated, StatusBar } from 'react-native';
 import { TextInput, Button, Text, Appbar, Divider, Checkbox, useTheme, Card, Chip, IconButton } from 'react-native-paper';
@@ -19,7 +21,7 @@ import { formatDuration, formatEmomLabel, getEmomTotalDuration, getEmomTotalInte
 
 type RouteParams = {
   CreateEditWorkout: {
-    workoutId?: string;
+    workoutId?: string; copyId?: string; variant?: string;
   };
 };
 
@@ -44,10 +46,14 @@ const CreateEditWorkoutScreen: React.FC = () => {
   
   const workoutId = route.params?.workoutId;
   const isEditing = !!workoutId;
-  const existingWorkout = isEditing ? getWorkout(workoutId) : undefined;
+  const copy = route.params?.copyId ? getWorkout(route.params.copyId) : undefined;
+  const existingWorkout = copy ? selectVariant(copy, route.params.variant) : isEditing ? getWorkout(workoutId) : undefined;
+  const [participation, setParticipation] = useState<Participation>(existingWorkout?.participation ?? 'solo');
+  const grouped = participation !== 'solo';
+  const withRule = (ex: Exercise): Exercise => ({ ...ex, workRule: grouped ? ex.workRule ?? 'shared' : undefined });
 
   // Step tracking for creation flow (1 = Select Type, 2 = Configure Details)
-  const [currentStep, setCurrentStep] = useState(isEditing ? 2 : 1);
+  const [currentStep, setCurrentStep] = useState(existingWorkout ? 2 : 1);
 
   const initialLadderType = existingWorkout?.ladderType || ('' as LadderType);
   const initialDefaults = initialLadderType ? getLadderDefaults(initialLadderType) : getLadderDefaults('christmas');
@@ -70,8 +76,8 @@ const CreateEditWorkoutScreen: React.FC = () => {
     exercises: [blankExercise(1, 'emom')],
   }]);
   
-  const [name, setName] = useState(existingWorkout?.name || '');
-  const [isBenchmark, setIsBenchmark] = useState(existingWorkout?.isBenchmark || false);
+  const [name, setName] = useState(copy ? copy.name + ' · ' + route.params.variant : existingWorkout?.name || '');
+  const [isBenchmark, setIsBenchmark] = useState(!copy && existingWorkout?.isBenchmark || false);
   const [hasRest, setHasRest] = useState((existingWorkout?.restPeriodSeconds || 0) > 0);
   const [restPeriod, setRestPeriod] = useState(
     existingWorkout?.restPeriodSeconds?.toString() || '60'
@@ -109,7 +115,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
   // Update defaults when ladder type changes (only for new workouts)
   useEffect(() => {
-    if (!isEditing && ladderType) {
+    if (!isEditing && ladderType && (!copy || currentStep === 1)) {
       const defaults = getLadderDefaults(ladderType);
       setMaxRounds(defaults.maxRounds.toString());
       setStepSize(defaults.stepSize.toString());
@@ -409,6 +415,11 @@ const CreateEditWorkoutScreen: React.FC = () => {
       }
     }
 
+    const all = ladderType === 'emom' ? emomIntervals.flatMap(i => i.exercises) : [...exercises];
+    if (canUseBuyInOut && hasBuyInOut) all.push(buyInOutExercise);
+    if (all.some(ex => ex.bodyweightPercent !== undefined && (!Number.isSafeInteger(ex.bodyweightPercent) || ex.bodyweightPercent <= 0))) {
+      newErrors.push('Bodyweight percentage must be a positive whole number.');
+    }
     setErrors(newErrors);
     return newErrors.length === 0;
   };
@@ -425,13 +436,13 @@ const CreateEditWorkoutScreen: React.FC = () => {
     // Auto-catalog custom exercises
     for (const exercise of ladderType === 'emom' ? emomIntervals.flatMap(interval => interval.exercises) : exercises) {
       if (exercise.name.trim()) {
-        await addExerciseIfNotExists(exercise.name, exercise.measurement, Boolean(exercise.load));
+        await addExerciseIfNotExists(exercise.name, exercise.measurement, Boolean(exercise.load || exercise.bodyweightPercent));
       }
     }
 
     // Auto-catalog buy-in/out exercise if applicable
     if (hasBuyInOut && canUseBuyInOut && buyInOutExercise.name.trim()) {
-      await addExerciseIfNotExists(buyInOutExercise.name, buyInOutExercise.measurement, Boolean(buyInOutExercise.load));
+      await addExerciseIfNotExists(buyInOutExercise.name, buyInOutExercise.measurement, Boolean(buyInOutExercise.load || buyInOutExercise.bodyweightPercent));
     }
 
     // For chipper, maxRounds equals number of exercises; for AMRAP, set high number
@@ -445,7 +456,9 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
     const workoutData = {
       name: name.trim(),
-      exercises: ladderType === 'emom' ? emomIntervals.flatMap(interval => interval.exercises) : exercises,
+      participation: grouped ? participation : undefined,
+      instructions: existingWorkout?.participation === (grouped ? participation : undefined) ? existingWorkout?.instructions : undefined,
+      exercises: (ladderType === 'emom' ? emomIntervals.flatMap(interval => interval.exercises) : exercises).map(withRule),
       restPeriodSeconds: ladderType === 'emom' ? 0 : hasRest ? parseInt(restPeriod, 10) : 0,
       ladderType,
       maxRounds: finalMaxRounds,
@@ -454,10 +467,10 @@ const CreateEditWorkoutScreen: React.FC = () => {
       timeCap: ladderType === 'amrap' ? totalTimeCap : undefined,
       intervalSeconds: ladderType === 'emom' ? intervalSeconds : undefined,
       emomCycles: ladderType === 'emom' ? emomCycles : undefined,
-      emomIntervals: ladderType === 'emom' ? reindexEmomIntervals(emomIntervals) : undefined,
+      emomIntervals: ladderType === 'emom' ? reindexEmomIntervals(emomIntervals).map(i => ({ ...i, exercises: i.exercises.map(withRule) })) : undefined,
       // Buy In/Out
       hasBuyInOut: shouldIncludeBuyInOut,
-      buyInOutExercise: shouldIncludeBuyInOut ? buyInOutExercise : undefined,
+      buyInOutExercise: shouldIncludeBuyInOut ? withRule(buyInOutExercise) : undefined,
       buyInOutRestSeconds: shouldIncludeBuyInOut && hasBuyInOutRest ? parseInt(buyInOutRestPeriod, 10) : undefined,
       isBenchmark,
     };
@@ -570,6 +583,12 @@ const CreateEditWorkoutScreen: React.FC = () => {
           scrollEventThrottle={16}
         >
           <View style={styles.content}>
+            {currentStep === 2 && <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
+              {(['solo', 'partner', 'team'] as const).map(mode =>
+                <Chip key={mode} selected={participation === mode} onPress={() => setParticipation(mode)}>
+                  {mode[0].toUpperCase() + mode.slice(1)}
+                </Chip>)}
+            </View>}
             {/* Error Display */}
             {errors.length > 0 && (
               <View style={[styles.errorContainer, { backgroundColor: theme.colors.errorContainer }]}>
@@ -1229,7 +1248,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
             {ladderType === 'emom' ? (
               emomIntervals.map((interval, index) => (
-                <EmomIntervalInput
+                <EmomIntervalInput grouped={grouped}
                   key={interval.id}
                   interval={interval}
                   onChangeExercise={exercise => updateEmomExercise(index, exercise)}
@@ -1244,7 +1263,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
               ))
             ) : (
               exercises.map((exercise, index) => (
-                <ExerciseInput
+                <ExerciseInput grouped={grouped}
                   key={`${ladderType}-${exerciseKeys.current[index]}`}
                   exercise={exercise}
                   mode={ladderType}
@@ -1321,7 +1340,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
                     <View>
                       <Card style={[styles.buyInOutCard, { backgroundColor: theme.colors.surface, shadowColor: theme.colors.shadow }]}>
                         <Card.Content>
-                          <ExerciseInput
+                          <ExerciseInput grouped={grouped}
                             exercise={buyInOutExercise}
                             mode="buy-in-out"
                             onChange={setBuyInOutExercise}

@@ -13,7 +13,7 @@ export const roundedDisplayWeight = (valueKg: number, unit: WeightUnit): number 
   Math.round(fromKg(valueKg, unit));
 
 export const formatLoad = (load?: ExerciseLoad): string | undefined =>
-  load ? `${roundedDisplayWeight(load.valueKg, load.displayUnit)} ${load.displayUnit}` : undefined;
+  load ? `${load.precise ? Number(fromKg(load.valueKg, load.displayUnit).toFixed(2)) : roundedDisplayWeight(load.valueKg, load.displayUnit)} ${load.displayUnit}` : undefined;
 
 /** Total volume for a loaded exercise: load per rep multiplied by completed reps. */
 export const formatTotalLoad = (load: ExerciseLoad | undefined, totalReps: number): string | undefined =>

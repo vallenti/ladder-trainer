@@ -48,7 +48,7 @@ const WorkoutCard: React.FC<WorkoutCardProps> = ({ workout, onPress, onStart }) 
         <View style={styles.mainContent}>
           <View style={styles.leftSection}>
             <Text variant="titleLarge" style={[styles.title, { color: theme.colors.onSurface }]}>
-              {workout.name}
+              {workout.name}{workout.participation === 'partner' ? ' · Partner' : workout.participation === 'team' ? ' · Team' : ''}
             </Text>
             
             <View style={styles.statsContainer}>
