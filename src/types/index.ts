@@ -110,6 +110,10 @@ export interface Round {
 export type WorkoutStatus = 'incomplete' | 'completed';
 
 export interface Workout {
+  templateId?: string;
+  /** Workout clock seconds including rests, excluding pauses. Absent on legacy results. */
+  sessionSeconds?: number;
+  sessionRpe?: number;
   variant?: string;
   participation?: Participation;
   id: string;

@@ -1,11 +1,11 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React from 'react';
 import { View } from 'react-native';
-import { Button, Card, Checkbox, Chip, Text, TextInput } from 'react-native-paper';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Button, Card, Chip, Text, TextInput } from 'react-native-paper';
+import { ProfileActions } from './AthleteProfile';
+import { parseBodyweight, bodyweightText } from '../utils/weight';
 import { Template } from '../types';
 import { LoadSetup, loadText, relativeExercises } from '../utils/workoutSetup';
 
-const key = '@workout_bodyweight';
 interface Props {
   base: Template;
   workout: Template;
@@ -17,31 +17,11 @@ interface Props {
 
 export default function WorkoutSetup({ base, workout, setup, update, select, copy }: Props) {
   const relative = relativeExercises(workout);
-  const [remember, setRemember] = useState(false);
-  const [error, setError] = useState(false);
-  const [edited, setEdited] = useState(false);
   const hasLoads = relative.length > 0;
-  useEffect(() => {
-    if (!hasLoads || edited) return;
-    let active = true;
-    AsyncStorage.getItem(key).then(raw => {
-      if (!active || !raw) return;
-      const saved = JSON.parse(raw);
-      if (typeof saved.bodyweight === 'string' && ['kg', 'lb'].includes(saved.unit)) {
-        update({ ...setup, bodyweight: saved.bodyweight, unit: saved.unit });
-        setRemember(true);
-      }
-    }).catch(() => setError(true));
-    return () => { active = false; };
-  }, [hasLoads, edited]);
-
-  function change(next: LoadSetup, save = remember) {
-    setEdited(true);
-    update(next);
-    if (!save && !remember) return;
-    const { bodyweight, unit } = next;
-    const write = save && bodyweight ? AsyncStorage.setItem(key, JSON.stringify({ bodyweight, unit })) : AsyncStorage.removeItem(key);
-    write.then(() => setError(false)).catch(() => setError(true));
+  function switchUnit() {
+    const unit = setup.unit === 'kg' ? 'lb' : 'kg';
+    const kg = parseBodyweight(setup.bodyweight, setup.unit);
+    update({ ...setup, unit, bodyweight: bodyweightText(kg, unit), overrides: {} });
   }
 
   return <Card style={{ marginBottom: 16 }}><Card.Content style={{ gap: 10 }}>
@@ -58,23 +38,21 @@ export default function WorkoutSetup({ base, workout, setup, update, select, cop
     {!!workout.instructions && <Text>{workout.instructions}</Text>}
     {hasLoads && <>
       <Text variant="titleMedium">Equipment setup</Text>
-      <Text>Enter bodyweight to calculate loads or enter each load manually. Changing bodyweight or rounding resets overrides.</Text>
+      <Text>Adjust your weight for this workout or enter each load manually. Changing weight, units or rounding resets overrides.</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <TextInput style={{ flex: 1 }} label="Bodyweight" keyboardType="decimal-pad" value={setup.bodyweight}
-          onChangeText={bodyweight => change({ ...setup, bodyweight, overrides: {} })} />
-        <Button onPress={() => change({ ...setup, unit: setup.unit === 'kg' ? 'lb' : 'kg', bodyweight: '', overrides: {} })}>{setup.unit}</Button>
+          onChangeText={bodyweight => update({ ...setup, bodyweight, overrides: {} })} />
+        <Button onPress={switchUnit}>{setup.unit}</Button>
       </View>
-      <Checkbox.Item label="Remember bodyweight on this device" status={remember ? 'checked' : 'unchecked'}
-        onPress={() => { change(setup, !remember); setRemember(!remember); }} />
-      {error && <Text>Could not access saved bodyweight.</Text>}
+      <ProfileActions value={setup.bodyweight} unit={setup.unit} />
       <Text>Round to nearest ({setup.unit})</Text>
       <View style={{ flexDirection: 'row', gap: 5 }}>
         {[0.01, 1, 2.5, 5].map(increment => <Chip key={increment} selected={setup.increment === increment}
-          onPress={() => change({ ...setup, increment, overrides: {} })}>{increment}</Chip>)}
+          onPress={() => update({ ...setup, increment, overrides: {} })}>{increment}</Chip>)}
       </View>
       {relative.map(ex => <TextInput key={ex.position} label={ex.name + ' · ' + ex.bodyweightPercent + '% BW (' + setup.unit + ')'}
         keyboardType="decimal-pad" value={loadText(ex, setup)}
-        onChangeText={value => change({ ...setup, overrides: { ...setup.overrides, [ex.position]: value } })} />)}
+        onChangeText={value => update({ ...setup, overrides: { ...setup.overrides, [ex.position]: value } })} />)}
     </>}
   </Card.Content></Card>;
 }

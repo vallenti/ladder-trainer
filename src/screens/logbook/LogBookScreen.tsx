@@ -9,6 +9,7 @@ import { useWorkoutHistoryStore } from '../../store/workoutHistoryStore';
 import { formatTime } from '../../utils/calculations';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ShareableWorkoutCard } from '../../components/ShareableWorkoutCard';
+import WorkoutInsights from '../../components/WorkoutInsights';
 import { shareWorkoutImage } from '../../utils/shareUtils';
 import { formatExerciseTotal, formatRoundLabel, getWorkoutResult } from '../../utils/workoutAmounts';
 import { formatEmomLabel } from '../../utils/emom';
@@ -255,15 +256,15 @@ const LogbookScreen: React.FC = () => {
     message += `📊 ${ladderTypeName}\n\n`;
     message += `📅 ${dateStr} at ${timeStr}\n`;
     if (workout.ladderType === 'amrap') {
-      message += `⏱️ Total Time: ${formatTime(workout.totalTime)}\n`;
+      message += `⏱️ Total Time: ${formatTime(workout.sessionSeconds ?? workout.totalTime)}\n`;
       message += `🔄 Rounds Completed: ${result.completedRounds}${result.partialRound ? '+' : ''}\n\n`;
     }
     else if (workout.ladderType === 'emom') {
-      message += `⏱️ Total Time: ${formatTime(workout.totalTime)}\n`;
+      message += `⏱️ Total Time: ${formatTime(workout.sessionSeconds ?? workout.totalTime)}\n`;
       message += `🔄 Intervals: ${result.completedRounds}/${workout.maxRounds} · ${workout.emomCycles || 1} cycles\n\n`;
     }
     else {
-      message += `⏱️ Total Time: ${formatTimeWithMs(workout.totalTime)}\n`;
+      message += `⏱️ Total Time: ${formatTimeWithMs(workout.sessionSeconds ?? workout.totalTime)}\n`;
       message += `🔄 Rounds Completed: ${result.completedRounds}/${workout.maxRounds}\n\n`;
     }
     
@@ -428,10 +429,10 @@ const LogbookScreen: React.FC = () => {
                     <View style={styles.rightContent}>
                       <View style={styles.timeContainer}>
                         <Text variant="headlineSmall" style={[styles.totalTime, { color: theme.colors.primary }]}>
-                          {splitTimeAndMs(workout.totalTime).timeStr}
+                          {splitTimeAndMs(workout.sessionSeconds ?? workout.totalTime).timeStr}
                         </Text>
                         <Text variant="bodySmall" style={[styles.milliseconds, { color: theme.colors.primary }]}>
-                          {workout.ladderType === 'amrap' ? '.00' : splitTimeAndMs(workout.totalTime).msStr}
+                          {workout.ladderType === 'amrap' ? '.00' : splitTimeAndMs(workout.sessionSeconds ?? workout.totalTime).msStr}
                         </Text>
                       </View>
                       <View style={[styles.roundsBadge, { backgroundColor: theme.colors.surfaceVariant }]}>
@@ -447,6 +448,7 @@ const LogbookScreen: React.FC = () => {
                       <Divider style={[styles.divider, { backgroundColor: theme.colors.outlineVariant }]} />
                       
                       <View style={styles.expandedContent}>
+                        <WorkoutInsights workout={workout} />
                         <View style={styles.section}>
                           <View style={styles.sectionHeader}>
                             <MaterialCommunityIcons name="dumbbell" size={18} color={theme.colors.primary} />

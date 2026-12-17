@@ -6,6 +6,7 @@ import {
 } from '../constants/benchmarkWorkouts';
 
 import { hydrateExerciseFields, hydrateLegacyAmrapRounds } from './measurementMigration';
+import { hydrateInsightFields } from './workoutInsights';
 
 const WORKOUTS_KEY = '@workouts';
 const WORKOUT_HISTORY_KEY = '@workout_history';
@@ -59,6 +60,7 @@ export const loadWorkoutHistory = async (): Promise<Workout[]> => {
         const workout = {
           ...w,
           ...hydrateExerciseFields(w),
+          ...hydrateInsightFields(w),
           startTime: new Date(w.startTime),
           endTime: w.endTime ? new Date(w.endTime) : undefined,
           rounds: w.rounds?.map((r: Round) => ({

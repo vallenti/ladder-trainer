@@ -715,7 +715,7 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
       </View>}
 
       <Portal>
-        <Dialog visible={pauseDialogVisible} onDismiss={handleResume}>
+        <Dialog visible={pauseDialogVisible && navigation.isFocused()} onDismiss={handleResume}>
           <Dialog.Title>Workout Paused</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">

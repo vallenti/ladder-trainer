@@ -3,6 +3,7 @@ import { View, ScrollView, StyleSheet, Platform, Linking, KeyboardAvoidingView }
 import { Text, Card, RadioButton, useTheme, Portal, Dialog, TextInput, Button, List, Appbar } from 'react-native-paper';
 import { useThemeStore, ThemeMode } from '../store/themeStore';
 import { useSettingsStore } from '../store/settingsStore';
+import AthleteProfile from '../components/AthleteProfile';
 import { spacing } from '../constants/theme';
 import { SUPPORT_EMAIL, APP_VERSION } from '../constants/config';
 import Constants from 'expo-constants';
@@ -95,7 +96,7 @@ Device Information:
       <Appbar.Header>
         <Appbar.Content title="Settings" />
       </Appbar.Header>
-      <ScrollView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.content}>
         <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
           <Card.Content>
@@ -135,6 +136,12 @@ Device Information:
                 <RadioButton.Item label="Pounds (lb)" value="lb" labelVariant="bodyLarge" labelStyle={{ textAlign: 'left' }} position="leading" style={styles.radioItem} />
               </View>
             </RadioButton.Group>
+          </Card.Content>
+        </Card>
+
+        <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          <Card.Content>
+            <AthleteProfile key={preferredWeightUnit} />
           </Card.Content>
         </Card>
 

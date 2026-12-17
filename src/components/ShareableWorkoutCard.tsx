@@ -77,7 +77,7 @@ export const ShareableWorkoutCard: React.FC<ShareableWorkoutCardProps> = ({
             Total Time
           </Text>
           <Text style={[styles.mainStatValue, { color: theme.colors.primary }]}>
-            {formatTime(workout.totalTime)}
+            {formatTime(workout.sessionSeconds ?? workout.totalTime)}
           </Text>
         </View>
         

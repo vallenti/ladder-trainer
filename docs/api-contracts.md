@@ -14,6 +14,10 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 
 ## Internal Store API Contracts
 
+### `useSettingsStore`
+
+`loadBodyweight()` reads the optional local profile. `saveBodyweight(kg)` persists a validated mass and `saveBodyweight(undefined)` removes it. Preferred unit changes remain independent.
+
 ### `useWorkoutStore`
 
 | Action | Signature | Side Effects |
@@ -41,7 +45,7 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 | `startNextRound` | `() => void` | Increments `currentRoundIndex`, sets new `currentRoundStartTime` |
 | `completeWorkout` | `() => Promise<void>` | Sets status/endTime, saves to history, clears paused state |
 | `pauseWorkout` | `(elapsed: number, totalPaused: number) => Promise<void>` | Serializes state to `@ladder_trainer_paused_workout` |
-| `resumeWorkout` | `() => void` | Sets `isPaused: false` |
+| `resumeWorkout` | `(continueRest?: boolean) => void` | Excludes paused seconds. Pass true on the live rest screen to stay in rest. |
 | `discardPausedWorkout` | `() => Promise<void>` | Clears `@ladder_trainer_paused_workout`, resets state |
 | `loadPausedWorkout` | `() => Promise<boolean>` | Reads + hydrates `@ladder_trainer_paused_workout`; returns `true` if found |
 | `toggleMute` | `() => void` | Toggles `isMuted` |
@@ -50,6 +54,8 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 ---
 
 ### `useWorkoutHistoryStore`
+
+`saveSessionRpe(id, rating)` accepts whole numbers 0–10 or undefined to clear. History mutations run in order, updating state after persistence succeeds. Failed writes reject without losing the previous result.
 
 | Action | Signature | Side Effects |
 |---|---|---|

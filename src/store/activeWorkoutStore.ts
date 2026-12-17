@@ -3,6 +3,7 @@ import { Exercise, Workout, Round, Template } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useWorkoutHistoryStore } from './workoutHistoryStore';
 import { hydrateExerciseFields } from '../utils/measurementMigration';
+import { hydrateInsightFields, sessionDuration } from '../utils/workoutInsights';
 
 const copyExercise = (exercise: Exercise) => ({
   ...exercise,
@@ -53,7 +54,7 @@ interface ActiveWorkoutStore {
   completeWorkout: () => Promise<void>;
   pauseWorkout: (elapsedTime: number, totalPausedTime: number) => Promise<void>;
   checkpointWorkout: (elapsedTime: number, totalPausedTime: number) => Promise<void>;
-  resumeWorkout: () => void;
+  resumeWorkout: (continueRest?: boolean) => void;
   discardPausedWorkout: () => Promise<void>;
   loadPausedWorkout: () => Promise<boolean>;
 }
@@ -71,6 +72,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
   startWorkout: (template: Template) => {
     const workout: Workout = {
       id: Date.now().toString(),
+      templateId: template.id,
       templateName: [template.name, template.variant,
         template.participation === 'partner' ? 'Partner score' : template.participation === 'team' ? 'Team score' : undefined,
       ].filter(Boolean).join(' · '),
@@ -212,6 +214,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
 
     const completedWorkout: Workout = {
       ...activeWorkout,
+      sessionSeconds: sessionDuration(activeWorkout, totalTime - get().totalPausedTime),
       endTime,
       totalTime: activeWorkout.ladderType === 'emom' && activeWorkout.intervalSeconds
         ? activeWorkout.maxRounds * activeWorkout.intervalSeconds
@@ -239,7 +242,10 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
     const { activeWorkout, currentRoundStartTime, isTimerFocusMode } = get();
     if (!activeWorkout) return;
 
+    if (get().isPaused) return;
     const pauseStartTime = Date.now();
+    elapsedTime = (pauseStartTime - activeWorkout.startTime.getTime()) / 1000 - totalPausedTime;
+    set({ isPaused: true, elapsedTime, totalPausedTime, pauseStartTime });
     
     const pausedState: PausedWorkoutState = {
       activeWorkout: {
@@ -256,12 +262,6 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
 
     try {
       await AsyncStorage.setItem(PAUSED_WORKOUT_KEY, JSON.stringify(pausedState));
-      set({ 
-        isPaused: true,
-        elapsedTime,
-        totalPausedTime,
-        pauseStartTime,
-      });
     } catch (error) {
       console.error('Failed to save paused workout:', error);
     }
@@ -286,12 +286,13 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
     }
   },
 
-  resumeWorkout: () => {
+  resumeWorkout: (continueRest = false) => {
+    if (!get().isPaused) return;
     const { activeWorkout, currentRoundStartTime, pauseStartTime, totalPausedTime } = get();
-    const pauseDuration = (Date.now() - pauseStartTime) / 1000;
+    const pauseDuration = Math.max(0, Date.now() - pauseStartTime) / 1000;
 
     // A paused rest restores into Active Workout. Resume the next prescription.
-    if (activeWorkout && !currentRoundStartTime && activeWorkout.ladderType !== 'emom') {
+    if (activeWorkout && !continueRest && !currentRoundStartTime && activeWorkout.ladderType !== 'emom') {
       const last = activeWorkout.rounds.at(-1);
       if (!activeWorkout.amrapTimeCapReached && last && (last.kind === undefined || last.kind === 'main')
           && last.roundNumber === activeWorkout.currentRoundIndex + 1) {
@@ -304,6 +305,9 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
     set({ 
       isPaused: false,
       totalPausedTime: totalPausedTime + pauseDuration,
+      ...(currentRoundStartTime && {
+        currentRoundStartTime: new Date(currentRoundStartTime.getTime() + pauseDuration * 1000),
+      }),
     });
   },
 
@@ -336,7 +340,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
         pausedState.activeWorkout.maxRounds = pausedState.activeWorkout.exercises.length;
       }
       
-      Object.assign(pausedState.activeWorkout, hydrateExerciseFields(pausedState.activeWorkout));
+      Object.assign(pausedState.activeWorkout, hydrateExerciseFields(pausedState.activeWorkout),
+        hydrateInsightFields(pausedState.activeWorkout));
 
       // Convert date strings back to Date objects
       pausedState.activeWorkout.startTime = new Date(pausedState.activeWorkout.startTime);

@@ -9,6 +9,7 @@ import { getWorkoutStrategy } from '../../utils/ladderStrategies';
 import { spacing } from '../../constants/theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ShareableWorkoutCard } from '../../components/ShareableWorkoutCard';
+import WorkoutInsights from '../../components/WorkoutInsights';
 import { shareWorkoutImage } from '../../utils/shareUtils';
 import { formatAmount, measurementUnit, parseAmount } from '../../utils/measurement';
 import { formatExerciseTotal, formatRoundLabel, getWorkoutResult } from '../../utils/workoutAmounts';
@@ -141,14 +142,15 @@ const WorkoutCompleteScreen: React.FC<RootStackScreenProps<'WorkoutComplete'>> =
           </Text>
           <View style={styles.totalTimeContainer}>
             <Text variant="displaySmall" style={[styles.totalTime, { color: theme.colors.primary }]}>
-              {formatTimeWithMs(completedWorkout.totalTime).main}
+              {formatTimeWithMs(completedWorkout.sessionSeconds ?? completedWorkout.totalTime).main}
             </Text>
             <Text variant="headlineSmall" style={[styles.totalTimeMs, { color: theme.colors.primary }]}>
-              {formatTimeWithMs(completedWorkout.totalTime).ms}
+              {formatTimeWithMs(completedWorkout.sessionSeconds ?? completedWorkout.totalTime).ms}
             </Text>
           </View>
         </View>
 
+        <WorkoutInsights workout={completedWorkout} onEnterPartial={() => setShowPartialDialog(true)} />
         <Card style={styles.card}>
           <Card.Content>
 

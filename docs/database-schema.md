@@ -10,13 +10,16 @@ AsyncStorage contains JSON. Measurement entries identify their format by the pre
 | `@workout_history` | `Workout[]` | `storage.ts` / history store |
 | `@benchmarks_initialized` | string `"true"` | `storage.ts` |
 | `@benchmark_catalog_revision` | decimal string, currently `"4"` | `storage.ts` |
-| `@workout_bodyweight` | Optional local bodyweight string and unit | WorkoutSetup |
+| `@workout_bodyweight` | Optional `{ version: 1, bodyweightKg: number }` | settings store |
+| `@preferred_weight_unit` | `kg` or `lb` | settings store |
 | `@exercise_catalog` | `ExerciseCatalogItem[]` | exercise store |
 | `@exercises_initialized` | string `"true"` | exercise store |
 | `@ladder_trainer_theme_mode` | `"light" | "dark"` | theme store |
 | `@ladder_trainer_paused_workout` | `PausedWorkoutState` | active store |
 
 Revision 4 adds optional template variants (named alternate schedules), participation mode, instructions, exercise bodyweightPercent and workRule. Session snapshots store the selected variant label, participation and resolved exercise loads. Older records default to solo with no variant.
+
+The settings store also reads the original `{ bodyweight: string, unit: 'kg' | 'lb' }` format and converts it in memory. Only explicit saves rewrite this key. Workouts retain resolved loads without the profile weight. Older sessions without `templateId` or `sessionSeconds` remain readable without backfilling those fields.
 
 An absent revision on an initialized device means revision 1. On a fresh install it means revision 0. Updates retain existing template records, append only previously unoffered batches by stable ID and verify storage before writing the revision. A retry skips IDs already present. The original Cindy template can supply AMRAP targets through its saved per-round amounts when the newer starting amount is missing.
 
@@ -71,6 +74,7 @@ interface Round {
 
 interface Workout {
   id: string; templateName: string; exercises: Exercise[];
+  templateId?: string; sessionSeconds?: number; sessionRpe?: number;
   restPeriodSeconds: number; ladderType: LadderType; maxRounds: number;
   stepSize?: number; startingReps?: number; timeCap?: number;
   intervalSeconds?: number; emomCycles?: number; emomIntervals?: EmomInterval[];

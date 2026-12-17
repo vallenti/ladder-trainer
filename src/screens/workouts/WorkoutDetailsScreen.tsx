@@ -1,4 +1,5 @@
 import WorkoutSetup from '../../components/WorkoutSetup';
+import { bodyweightText } from '../../utils/weight';
 import { useSettingsStore } from '../../store/settingsStore';
 import { LoadSetup, prepareSession, requiresSetup, selectVariant } from '../../utils/workoutSetup';
 import React, { useState } from 'react';
@@ -31,7 +32,9 @@ const WorkoutDetailsScreen: React.FC = () => {
   const base = getWorkout(route.params.workoutId);
   const [variant, select] = useState<string>();
   const preferred = useSettingsStore(s => s.preferredWeightUnit);
-  const [setup, update] = useState<LoadSetup>({ unit: preferred, bodyweight: '', overrides: {}, increment: 0.01 });
+  const savedKg = useSettingsStore(s => s.bodyweightKg);
+  const [draft, update] = useState<LoadSetup>();
+  const setup = draft ?? { unit: preferred, bodyweight: bodyweightText(savedKg, preferred), overrides: {}, increment: 0.01 };
   const workout = base && selectVariant(base, variant);
   const prepared = workout && prepareSession(workout, setup);
 
@@ -170,7 +173,7 @@ const WorkoutDetailsScreen: React.FC = () => {
         <Appbar.Action icon="delete" onPress={() => setDeleteDialogVisible(true)} />
       </Appbar.Header>
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
         <View style={styles.content}>
           {base && requiresSetup(workout) && <WorkoutSetup base={base} workout={workout} setup={setup}
             update={update} select={select} copy={() => {

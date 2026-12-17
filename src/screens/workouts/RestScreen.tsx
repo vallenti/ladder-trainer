@@ -11,12 +11,11 @@ import { spacing } from '../../constants/theme';
 
 const RestScreen: React.FC<RootStackScreenProps<'Rest'>> = ({ navigation, route }) => {
   const theme = useTheme();
-  const { activeWorkout, startNextRound, startCurrentRound, isMuted, discardPausedWorkout } = useActiveWorkoutStore();
+  const { activeWorkout, startNextRound, startCurrentRound, isMuted, discardPausedWorkout,
+    isPaused, pauseWorkout, resumeWorkout, totalPausedTime, elapsedTime } = useActiveWorkoutStore();
   const nextPhase = route.params.nextPhase;
   const duration = route.params.restDuration ?? (activeWorkout?.restPeriodSeconds || 60);
   const [timeRemaining, setTimeRemaining] = useState(duration);
-  const [isPaused, setIsPaused] = useState(false);
-  const [pauseDialogVisible, setPauseDialogVisible] = useState(false);
 
   useEffect(() => {
     setTimeRemaining(duration);
@@ -58,18 +57,15 @@ const RestScreen: React.FC<RootStackScreenProps<'Rest'>> = ({ navigation, route 
   };
 
   const handlePause = () => {
-    setIsPaused(true);
-    setPauseDialogVisible(true);
+    void pauseWorkout(elapsedTime, totalPausedTime);
   };
 
   const handleResume = () => {
-    setIsPaused(false);
-    setPauseDialogVisible(false);
+    resumeWorkout(true);
   };
 
   const handleStopAndDiscard = async () => {
     await discardPausedWorkout();
-    setPauseDialogVisible(false);
     navigation.navigate('HomeTabs', { screen: 'Workouts' });
   };
 
@@ -165,7 +161,7 @@ const RestScreen: React.FC<RootStackScreenProps<'Rest'>> = ({ navigation, route 
       </View>
 
       <Portal>
-        <Dialog visible={pauseDialogVisible} onDismiss={handleResume}>
+        <Dialog visible={isPaused} onDismiss={handleResume}>
           <Dialog.Title>Rest Paused</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">

@@ -15,7 +15,7 @@ const App = () => {
   const { activeWorkout, isPaused, pauseWorkout, checkpointWorkout, elapsedTime, totalPausedTime, loadPausedWorkout } = useActiveWorkoutStore();
   const { loadHistory } = useWorkoutHistoryStore();
   const { loadExercises } = useExerciseStore();
-  const { loadWeightUnit } = useSettingsStore();
+  const { loadWeightUnit, loadBodyweight } = useSettingsStore();
   const appState = useRef(AppState.currentState);
   const navigationRef = useRef<any>(null);
 
@@ -29,6 +29,7 @@ const App = () => {
     // Load exercise catalog
     loadExercises();
     loadWeightUnit();
+    loadBodyweight();
     
     // Load paused workout if exists and navigate to it
     const initializePausedWorkout = async () => {

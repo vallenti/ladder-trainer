@@ -5,7 +5,7 @@ This document records behavior enforced by the current application. â€œRequiredâ
 ## Entities and identity
 
 - A `Template` is a reusable definition. New IDs are `Date.now().toString()` and `createdAt` is set at creation.
-- A `Workout` is a session snapshot with a separately generated timestamp ID. It has no link to the source template other than `templateName`.
+- A `Workout` is a session snapshot with its own timestamp ID. New sessions retain the source `templateId` for comparisons. Results always use the snapshot.
 - A `Round` records one timed segment with one-based `roundNumber`, dates, and duration seconds.
 - Template exercises are embedded values. The catalog supplies suggestions only and is updated automatically when a saved exercise name is new (case-insensitive).
 - Template and session names are snapshots; renaming or deleting a template does not alter history.
@@ -80,7 +80,7 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 - App backgrounding calls `pauseWorkout` when a session is active and not already paused.
 - A paused snapshot is restored on launch. Mute is not restored; timer focus mode is.
 - Resume adds wall-clock pause duration to `totalPausedTime`.
-- Completion calculates `totalTime` from session start to end, prepends history, removes the paused key, and clears active state. Confirm whether pause/rest exclusion is intended before changing timing formulas.
+- Completion keeps `totalTime` for compatibility and saves `sessionSeconds` for display and calculations. The workout clock includes actual rest and excludes explicit pauses, including rest pauses. EMOM uses the scheduled length and plain AMRAP stops at its cap. Legacy displays fall back to `totalTime`.
 - Stop/discard removes paused state and does not add history.
 
 ## Workout list search
@@ -90,6 +90,12 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 - The query remains active when switching tabs or collapsing the search bar. Clearing it restores the full list for the current tab. The query is held in screen state.
 
 ## History and sharing
+
+- The optional Settings profile stores weight on this device. Setup edits apply to that session unless explicitly saved. Clearing the profile leaves recorded lifting loads intact.
+- Personal totals include rep entries only. Lifting volume is the sum of recorded kg per rep times reps. Use the preferred unit for display. Reps/min requires a rep-only session, a reliable clock and confirmed partial amounts. Shared scores and EMOM prescriptions do not establish personal output.
+- An optional whole-session effort rating from 0 to 10 can be entered, edited or cleared on completion and in expanded history. Training load is the rating times clock minutes, rounded once. Zero is a rating. Missing ratings and missing clock values produce no training load.
+- Compare against the most recent earlier eligible solo attempt with matching template ID, variant, movement sequence, numeric loads and schedule. Fixed work compares completion time. Rep-only AMRAPs without bookends compare confirmed reps at the same cap. Unconfirmed partial rounds are provisional. History filters never change the comparison.
+- Text and image sharing exclude profile values, effort, training load and comparisons. Existing exercise loads remain visible.
 
 - Only completed workouts are added by the active store.
 - New history entries are prepended. Delete is permanent after confirmation.

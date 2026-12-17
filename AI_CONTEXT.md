@@ -4,7 +4,7 @@ This is the entry point for coding agents. It describes the repository as implem
 
 ## Product and runtime
 
-LadFit is an offline-first Expo 58 / React Native 0.88 application for creating, running, recording, and sharing functional-fitness workouts. It has no backend, accounts, synchronization, analytics, or network requirement. Device data is JSON in AsyncStorage and application state is held in five Zustand stores.
+LadFit is an offline-first Expo 58 / React Native 0.88 application for creating, running, recording, and sharing functional-fitness workouts. It has no backend, accounts, synchronization, analytics, or network requirement. Device data is JSON in AsyncStorage and application state is held in six Zustand stores.
 
 The supported user journey is:
 
@@ -63,6 +63,7 @@ Do not assume every key is wrapped by `storage.ts`.
 | Key | Owner |
 |---|---|
 | `@workouts` | `storage.ts` via `workoutStore.ts` |
+| `@workout_bodyweight`, `@preferred_weight_unit` | `settingsStore.ts` |
 | `@workout_history` | `storage.ts` via `workoutHistoryStore.ts` |
 | `@benchmarks_initialized`, `@benchmark_catalog_revision` | `storage.ts` |
 | `@exercise_catalog`, `@exercises_initialized` | `exerciseStore.ts` |
