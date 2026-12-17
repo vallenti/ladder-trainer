@@ -4,6 +4,7 @@ import { TextInput, Text, useTheme, Surface, Divider } from 'react-native-paper'
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useExerciseStore } from '../store/exerciseStore';
 import { ExerciseCatalogItem } from '../constants/defaultExercises';
+import { measurementUnit, REP_MEASUREMENT } from '../utils/measurement';
 import { spacing } from '../constants/theme';
 
 interface AutocompleteExerciseInputProps {
@@ -61,12 +62,14 @@ const AutocompleteExerciseInput: React.FC<AutocompleteExerciseInputProps> = ({
   };
 
   const handleSelectSuggestion = (exercise: ExerciseCatalogItem) => {
-    onChangeText(exercise.name);
+    setIsFocused(false);
     setShowSuggestions(false);
     Keyboard.dismiss();
     
     if (onSelectExercise) {
       onSelectExercise(exercise);
+    } else {
+      onChangeText(exercise.name);
     }
   };
 
@@ -97,7 +100,7 @@ const AutocompleteExerciseInput: React.FC<AutocompleteExerciseInputProps> = ({
 
   const renderSuggestion = ({ item }: { item: ExerciseCatalogItem }) => {
     const isExactMatch = item.name.toLowerCase() === value.toLowerCase();
-    const hasUnit = !!item.suggestedUnit;
+    const unit = measurementUnit(item.measurement ?? REP_MEASUREMENT);
     
     return (
       <TouchableOpacity
@@ -129,12 +132,12 @@ const AutocompleteExerciseInput: React.FC<AutocompleteExerciseInputProps> = ({
               {highlightMatch(item.name, value)}
             </Text>
           </View>
-          {hasUnit && (
+          {unit && (
             <Text 
               variant="bodySmall" 
               style={[styles.suggestionUnit, { color: theme.colors.onSurfaceVariant }]}
             >
-              {item.suggestedUnit}
+              {unit}
             </Text>
           )}
         </View>
@@ -203,21 +206,15 @@ const AutocompleteExerciseInput: React.FC<AutocompleteExerciseInputProps> = ({
 const styles = StyleSheet.create({
   container: {
     position: 'relative',
-    zIndex: 10000,
     overflow: 'visible',
   },
   input: {
     backgroundColor: 'transparent',
   },
   suggestionsContainer: {
-    position: 'absolute',
-    top: '100%',
-    left: 0,
-    right: 0,
     marginTop: 4,
     borderRadius: 8,
     maxHeight: 200,
-    zIndex: 10001,
     elevation: 10,
     borderWidth: 2,
     shadowColor: '#000',

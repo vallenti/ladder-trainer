@@ -2,9 +2,9 @@ import { calculateTotalReps, formatTime, getExercisesForRound } from '../src/uti
 import type { Exercise } from '../src/types';
 
 const exercises: Exercise[] = [
-  { position: 1, name: 'A', unit: 'reps' },
-  { position: 2, name: 'B', unit: 'reps' },
-  { position: 3, name: 'C', unit: 'reps' },
+  { position: 1, name: 'A', measurement: { type: 'reps' } },
+  { position: 2, name: 'B', measurement: { type: 'reps' } },
+  { position: 3, name: 'C', measurement: { type: 'reps' } },
 ];
 
 describe('calculation utilities', () => {

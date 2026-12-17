@@ -34,9 +34,10 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 | Action | Signature | Side Effects |
 |---|---|---|
 | `startWorkout` | `(template: Template) => void` | Snapshots template → Workout, sets state |
-| `completeBuyIn` | `() => void` | Sets `buyInCompleted: true` |
-| `completeBuyOut` | `() => void` | Sets `buyOutCompleted: true` |
-| `completeRound` | `() => void` | Records Round with timing, clears `currentRoundStartTime` |
+| `completeBuyIn` | `() => void` | Records the buy-in time and sets `buyInCompleted: true` |
+| `completeBuyOut` | `() => void` | Records the buy-out time and sets `buyOutCompleted: true` |
+| `completeRound` | `(kind?: Round["kind"]) => void` | Records Round with timing, clears `currentRoundStartTime` |
+| `startAmrapBuyOut` | `() => void` | Records the partial round if active and enters the persisted AMRAP buy-out phase |
 | `startNextRound` | `() => void` | Increments `currentRoundIndex`, sets new `currentRoundStartTime` |
 | `completeWorkout` | `() => Promise<void>` | Sets status/endTime, saves to history, clears paused state |
 | `pauseWorkout` | `(elapsed: number, totalPaused: number) => Promise<void>` | Serializes state to `@ladder_trainer_paused_workout` |
@@ -55,7 +56,7 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 | `loadHistory` | `() => Promise<void>` | Reads `@workout_history`, runs migration |
 | `addWorkout` | `(workout: Workout) => Promise<void>` | Prepends to history, writes `@workout_history` |
 | `deleteWorkoutFromHistory` | `(workoutId: string) => Promise<void>` | Filters out, writes `@workout_history` |
-| `savePartialRoundReps` | `(workoutId: string, exercises: Exercise[]) => Promise<void>` | Updates exercise data on history entry (AMRAP partial) |
+| `savePartialRoundAmounts` | `(workoutId: string, exercises: Exercise[]) => Promise<void>` | Updates exercise data on history entry (AMRAP partial) |
 
 ---
 
@@ -64,8 +65,8 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 | Action | Signature | Side Effects |
 |---|---|---|
 | `loadExercises` | `() => Promise<void>` | Seeds defaults on first launch, reads `@exercise_catalog` |
-| `addExercise` | `(name: string, unit?: string) => Promise<ExerciseCatalogItem>` | Creates new custom exercise, writes catalog |
-| `addExerciseIfNotExists` | `(name: string, unit?: string) => Promise<ExerciseCatalogItem \| null>` | No-op if name exists (case-insensitive) |
+| `addExercise` | `(name: string, measurement?: ExerciseMeasurement, supportsLoad?: boolean) => Promise<ExerciseCatalogItem>` | Creates new custom exercise, writes catalog |
+| `addExerciseIfNotExists` | `(name: string, measurement?: ExerciseMeasurement, supportsLoad?: boolean) => Promise<ExerciseCatalogItem \| null>` | No-op if name exists (case-insensitive) |
 | `updateExercise` | `(id: string, updates: Partial<ExerciseCatalogItem>) => Promise<void>` | Merges, writes catalog |
 | `deleteExercise` | `(id: string) => Promise<void>` | Filters, writes catalog |
 | `restoreDefaults` | `() => Promise<void>` | Re-seeds defaults while preserving custom exercises |
@@ -93,7 +94,8 @@ function getLadderStrategy(
   ladderType: LadderType,
   stepSize?: number,       // default 1
   maxRounds?: number,      // required for Descending / Pyramid
-  startingReps?: number    // required for Ascending / Descending
+  startingReps?: number,   // shared starting ladder count
+  emomIntervals?: EmomInterval[]
 ): LadderStrategy
 ```
 
@@ -104,9 +106,9 @@ interface LadderStrategy {
   getExercisesForRound(
     roundNumber: number,      // 1-indexed
     exercises: Exercise[]
-  ): Array<{ exercise: Exercise; reps: number }>;
+  ): Array<{ exercise: Exercise; amount: number }>;
 
-  calculateTotalReps(
+  calculateTotalAmount(
     exercise: Exercise,
     totalRounds: number
   ): number;

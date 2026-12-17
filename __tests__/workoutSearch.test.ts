@@ -4,7 +4,7 @@ import { filterWorkoutsByName } from '../src/utils/workoutSearch';
 const makeWorkout = (id: string, name: string): Template => ({
   id,
   name,
-  exercises: [{ position: 1, name: 'Burpees', unit: 'reps' }],
+  exercises: [{ position: 1, name: 'Burpees', measurement: { type: 'reps' } }],
   restPeriodSeconds: 0,
   ladderType: 'christmas',
   maxRounds: 1,

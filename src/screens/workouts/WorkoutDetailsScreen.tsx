@@ -5,7 +5,10 @@ import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { spacing } from '../../constants/theme';
 import { Exercise } from '../../types';
-import { formatLoad } from '../../utils/weight';
+import { formatAmount } from '../../utils/measurement';
+import { getWorkoutStrategy } from '../../utils/ladderStrategies';
+import { usesSharedLadder } from '../../utils/measurementMigration';
+import { buyInOutAmount, formatExercisePrescription } from '../../utils/workoutAmounts';
 import { formatDuration, formatEmomLabel, getEmomTotalDuration } from '../../utils/emom';
 
 type RouteParams = {
@@ -85,205 +88,63 @@ const WorkoutDetailsScreen: React.FC = () => {
     }
   };
 
-  // Get progression icon for an exercise
-  const getExerciseProgression = (exercise: Exercise): string => {
-    if (workout.ladderType === 'flexible') {
-      if (exercise.direction === 'ascending') return '↑';
-      if (exercise.direction === 'descending') return '↓';
-      return '→';
+  const strategy = getWorkoutStrategy(workout);
+  const rounds = workout.maxRounds || 0;
+  const isEmom = workout.ladderType === 'emom';
+  const previewCount = isEmom ? workout.emomIntervals?.length ?? 0 : Math.min(rounds, 10);
+
+  const getExerciseDisplay = (exercise: Exercise) => {
+    const firstRound = workout.ladderType === 'christmas' || workout.ladderType === 'chipper'
+      ? exercise.position
+      : isEmom ? (workout.emomIntervals?.findIndex(interval =>
+        interval.exercises.some(item => item.position === exercise.position)) ?? -1) + 1
+      : 1;
+    const entry = strategy.getExercisesForRound(firstRound, workout.exercises)
+      .find(item => item.exercise.position === exercise.position);
+    return entry ? formatExercisePrescription(exercise, entry.amount) : exercise.name;
+  };
+
+  const getProgression = (exercise: Exercise): string => {
+    if (usesSharedLadder(workout.ladderType) && exercise.measurement.type === 'distance') {
+      return exercise.distanceMode === 'ladder'
+        ? `${formatAmount(exercise.measurement, exercise.amountPerRound ?? 0)} per ladder count`
+        : 'Fixed distance';
     }
-    if (workout.ladderType === 'ascending') return '↑';
-    if (workout.ladderType === 'descending') return '↓';
-    if (workout.ladderType === 'pyramid') return '↕';
-    if (workout.ladderType === 'reversepyramid') return '↕';
-    if (workout.ladderType === 'chipper' || workout.ladderType === 'forreps' || workout.ladderType === 'emom') return '→';
-    if (workout.ladderType === 'amrap') {
-      const step = exercise.stepSize || 0;
-      return step > 0 ? '↑' : '→';
+    const step = exercise.stepSize ?? 0;
+    if (step > 0 && exercise.direction !== 'constant' && (workout.ladderType === 'amrap' || workout.ladderType === 'flexible')) {
+      const prefix = exercise.direction === 'descending' ? '−' : '+';
+      return `${prefix}${formatAmount(exercise.measurement, step)} per round`;
     }
     return '';
   };
 
-  // Get exercise display text with reps info
-  const getExerciseDisplay = (exercise: Exercise): string => {
-    let repsInfo = '';
-    
-    if (workout.ladderType === 'flexible') {
-      // For flexible, don't show start/step in name - it's in the progression container
-      if (exercise.direction === 'constant') {
-        repsInfo = `${exercise.startingReps || 1} `;
-      }
-    } else if (workout.ladderType === 'chipper') {
-      repsInfo = `${exercise.fixedReps || 0} `;
-    } else if (workout.ladderType === 'forreps') {
-      repsInfo = `${exercise.repsPerRound || 0} `;
-    } else if (workout.ladderType === 'emom') {
-      repsInfo = `${exercise.repsPerRound || 0} `;
-    } else if (workout.ladderType === 'amrap') {
-      // For AMRAP, don't show start/step in name - it's in the progression container
-      const step = exercise.stepSize || 0;
-      if (step === 0) {
-        repsInfo = `${exercise.startingReps || 1} `;
-      }
-    }
-    
-    return `${repsInfo}${exercise.unit ? exercise.unit + ' ' : ''}${exercise.name}${formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}`;
-  };
-
-  // Generate detailed round preview
-  const generateDetailedRoundPreview = (): React.ReactNode[] => {
-    const rounds = workout.maxRounds || 0;
-    const maxPreviewRounds = 10; // Show first 10
-    const previewRounds: React.ReactNode[] = [];
-
-    if (workout.ladderType === 'emom') {
-      (workout.emomIntervals || []).forEach((interval, index) => {
-        const exercise = interval.exercises[0];
-        previewRounds.push(
-          <View key={interval.id} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Interval {index + 1}</Text>
-            <Text variant="bodyMedium" style={styles.exerciseLineItem}>{interval.type === 'rest' ? 'REST' : `${exercise?.repsPerRound || 0}${exercise?.unit ? ` ${exercise.unit}` : ''} ${exercise?.name || ''}`}</Text>
-          </View>
-        );
-      });
-      previewRounds.push(<Text key="repeat" variant="bodySmall" style={styles.moreRounds}>Repeat {workout.emomCycles || 1} cycle{workout.emomCycles === 1 ? '' : 's'} · {formatDuration(getEmomTotalDuration(workout.intervalSeconds, workout.emomIntervals, workout.emomCycles))}</Text>);
-    } else if (workout.ladderType === 'christmas') {
-      for (let r = 1; r <= Math.min(rounds, maxPreviewRounds); r++) {
-        const exercisesInRound = workout.exercises
-          .filter(ex => ex.position <= r)
-          .sort((a, b) => b.position - a.position);
-        
-        previewRounds.push(
-          <View key={r} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Round {r}</Text>
-            {exercisesInRound.map((ex, idx) => (
-              <Text key={idx} variant="bodyMedium" style={styles.exerciseLineItem}>
-                {ex.position}{ex.unit ? ' ' + ex.unit : ''} {ex.name}
+  const generateDetailedRoundPreview = () => (
+    <>
+      {Array.from({ length: previewCount }, (_, index) => {
+        const round = index + 1;
+        const entries = strategy.getExercisesForRound(round, workout.exercises);
+        return (
+          <View key={round} style={styles.roundPreviewItem}>
+            <Text variant="labelMedium" style={styles.roundNumber}>{isEmom ? 'Interval' : 'Round'} {round}</Text>
+            {isEmom && entries.length === 0 && <Text variant="bodyMedium" style={styles.exerciseLineItem}>Rest</Text>}
+            {entries.map(({ exercise, amount }) => (
+              <Text key={exercise.position} variant="bodyMedium" style={styles.exerciseLineItem}>
+                {formatExercisePrescription(exercise, amount)}
               </Text>
             ))}
           </View>
         );
-      }
-    } else if (workout.ladderType === 'ascending' || workout.ladderType === 'descending' || workout.ladderType === 'pyramid' || workout.ladderType === 'reversepyramid') {
-      const step = workout.stepSize || 1;
-      const starting = workout.startingReps || 1;
-      
-      for (let r = 1; r <= Math.min(rounds, maxPreviewRounds); r++) {
-        let reps = 0;
-        if (workout.ladderType === 'ascending') {
-          reps = starting + (r - 1) * step;
-        } else if (workout.ladderType === 'descending') {
-          reps = starting - (r - 1) * step;
-        } else if (workout.ladderType === 'pyramid') {
-          const peak = Math.ceil(rounds / 2);
-          reps = r <= peak ? r * step : (rounds - r + 1) * step;
-        } else { // reverse pyramid
-          const reversePeak = Math.ceil(rounds / 2);
-          reps = (reversePeak - Math.min(r - 1, rounds - r)) * step;
-        }
-        
-        previewRounds.push(
-          <View key={r} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Round {r}</Text>
-            {workout.exercises.map((ex, idx) => (
-              <Text key={idx} variant="bodyMedium" style={styles.exerciseLineItem}>
-                {reps}{ex.unit ? ' ' + ex.unit : ''} {ex.name}
-              </Text>
-            ))}
-          </View>
-        );
-      }
-    } else if (workout.ladderType === 'flexible') {
-      for (let r = 1; r <= Math.min(rounds, maxPreviewRounds); r++) {
-        previewRounds.push(
-          <View key={r} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Round {r}</Text>
-            {workout.exercises.map((ex, idx) => {
-              const start = ex.startingReps || 1;
-              const step = ex.stepSize || 1;
-              let reps = start;
-              
-              if (ex.direction === 'ascending') {
-                reps = start + (r - 1) * step;
-              } else if (ex.direction === 'descending') {
-                reps = start - (r - 1) * step;
-              }
-              
-              return (
-                <Text key={idx} variant="bodyMedium" style={styles.exerciseLineItem}>
-                  {reps}{ex.unit ? ' ' + ex.unit : ''} {ex.name}
-                </Text>
-              );
-            })}
-          </View>
-        );
-      }
-    } else if (workout.ladderType === 'chipper') {
-      // Chipper: Each round has one exercise, cycling through the exercises
-      for (let r = 1; r <= Math.min(rounds, maxPreviewRounds); r++) {
-        const exerciseIndex = (r - 1) % workout.exercises.length;
-        const ex = workout.exercises[exerciseIndex];
-        const reps = ex.fixedReps;
-        
-        previewRounds.push(
-          <View key={r} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Round {r}</Text>
-            <Text variant="bodyMedium" style={styles.exerciseLineItem}>
-              {reps || 0}{ex.unit ? ' ' + ex.unit : ''} {ex.name}
-            </Text>
-          </View>
-        );
-      }
-    } else if (workout.ladderType === 'forreps') {
-      for (let r = 1; r <= Math.min(rounds, maxPreviewRounds); r++) {
-        previewRounds.push(
-          <View key={r} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Round {r}</Text>
-            {workout.exercises.map((ex, idx) => {
-              const reps = ex.repsPerRound;
-              return (
-                <Text key={idx} variant="bodyMedium" style={styles.exerciseLineItem}>
-                  {reps || 0}{ex.unit ? ' ' + ex.unit : ''} {ex.name}
-                </Text>
-              );
-            })}
-          </View>
-        );
-      }
-    } else if (workout.ladderType === 'amrap') {
-      for (let r = 1; r <= Math.min(rounds, maxPreviewRounds); r++) {
-        previewRounds.push(
-          <View key={r} style={styles.roundPreviewItem}>
-            <Text variant="labelMedium" style={styles.roundNumber}>Round {r}</Text>
-            {workout.exercises.map((ex, idx) => {
-              const start = ex.startingReps || 1;
-              const step = ex.stepSize || 0;
-              const reps = step === 0 ? start : start + (r - 1) * step;
-              return (
-                <Text key={idx} variant="bodyMedium" style={styles.exerciseLineItem}>
-                  {reps}{ex.unit ? ' ' + ex.unit : ''} {ex.name}
-                </Text>
-              );
-            })}
-          </View>
-        );
-      }
-    }
-
-    if (workout.ladderType !== 'amrap' && workout.ladderType !== 'emom') {
-      if (rounds > maxPreviewRounds) {
-            previewRounds.push(
-              <Text key="more" variant="bodySmall" style={styles.moreRounds}>
-                ... and {rounds - maxPreviewRounds} more round{rounds - maxPreviewRounds > 1 ? 's' : ''}
-              </Text>
-            );
-          }
-    }
-    
-    return previewRounds;
-  };
-
-
+      })}
+      {isEmom && (
+        <Text variant="bodySmall" style={styles.moreRounds}>
+          {workout.emomCycles || 1} cycles · {formatDuration(getEmomTotalDuration(workout.intervalSeconds, workout.emomIntervals, workout.emomCycles))}
+        </Text>
+      )}
+      {!isEmom && workout.ladderType !== 'amrap' && rounds > previewCount && (
+        <Text variant="bodySmall" style={styles.moreRounds}>+{rounds - previewCount} more rounds</Text>
+      )}
+    </>
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -369,8 +230,7 @@ const WorkoutDetailsScreen: React.FC = () => {
                     </View>
                     <View style={styles.exerciseInfo}>
                       <Text variant="bodyLarge" style={styles.exerciseName}>
-                        {workout.buyInOutExercise.repsPerRound ? workout.buyInOutExercise.repsPerRound + ' ' : ''}
-                        {workout.buyInOutExercise.unit ? workout.buyInOutExercise.unit + ' ' : ''}{workout.buyInOutExercise.name}
+                        {formatExercisePrescription(workout.buyInOutExercise, buyInOutAmount(workout.buyInOutExercise))}
                       </Text>
                       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                         Complete before starting main workout
@@ -389,7 +249,7 @@ const WorkoutDetailsScreen: React.FC = () => {
               )}
 
               {workout.exercises.map((exercise, index) => {
-                const progression = getExerciseProgression(exercise);
+                const progression = getProgression(exercise);
                 return (
                   <View key={exercise.position} style={styles.exerciseRow}>
                     <View style={[styles.exerciseNumberBadge, { backgroundColor: theme.colors.primary }]}>
@@ -401,44 +261,9 @@ const WorkoutDetailsScreen: React.FC = () => {
                       <Text variant="bodyLarge" style={styles.exerciseName}>
                         {getExerciseDisplay(exercise)}
                       </Text>
-                      {progression && (
-                        <View style={styles.progressionContainer}>
-                          <Text style={[styles.progressionIcon, { color: theme.colors.primary }]}>
-                            {progression}
-                          </Text>
-                          <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                            {workout.ladderType === 'flexible' 
-                              ? exercise.direction === 'constant' ? 'Fixed' : 
-                                exercise.direction === 'ascending' ? 'Ascending' : 'Descending'
-                              : workout.ladderType === 'ascending' ? 'Ascending' :
-                                workout.ladderType === 'descending' ? 'Descending' :
-                                workout.ladderType === 'pyramid' ? 'Pyramid' :
-                                workout.ladderType === 'reversepyramid' ? 'Reverse Pyramid' :
-                                workout.ladderType === 'amrap' ? ((exercise.stepSize || 0) > 0 ? 'Increasing' : 'Fixed') :
-                                'Fixed'}
-                            {workout.ladderType === 'flexible' && exercise.direction !== 'constant' && (
-                              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                                {' • Start: '}{exercise.startingReps || 1}{', Step: '}{exercise.stepSize || 1}
-                              </Text>
-                            )}
-                            {workout.ladderType === 'amrap' && (exercise.stepSize || 0) > 0 && (
-                              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                                {' • Start: '}{exercise.startingReps || 1}{', Step: '}{exercise.stepSize}
-                              </Text>
-                            )}
-                            {(workout.ladderType === 'ascending' || workout.ladderType === 'descending' || workout.ladderType === 'pyramid') && (
-                              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                                {' • Start: '}{workout.startingReps || 1}{', Step: '}{workout.stepSize || 1}
-                              </Text>
-                            )}
-                            {workout.ladderType === 'reversepyramid' && (
-                              <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                                {' • Step: '}{workout.stepSize || 1}
-                              </Text>
-                            )}
-                          </Text>
-                        </View>
-                      )}
+                      {progression ? (
+                        <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{progression}</Text>
+                      ) : null}
                     </View>
                   </View>
                 );
@@ -466,8 +291,7 @@ const WorkoutDetailsScreen: React.FC = () => {
                     </View>
                     <View style={styles.exerciseInfo}>
                       <Text variant="bodyLarge" style={styles.exerciseName}>
-                        {workout.buyInOutExercise.repsPerRound ? workout.buyInOutExercise.repsPerRound + ' ' : ''}
-                        {workout.buyInOutExercise.unit ? workout.buyInOutExercise.unit + ' ' : ''}{workout.buyInOutExercise.name}
+                        {formatExercisePrescription(workout.buyInOutExercise, buyInOutAmount(workout.buyInOutExercise))}
                       </Text>
                       <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
                         Complete after finishing main workout
@@ -506,7 +330,7 @@ const WorkoutDetailsScreen: React.FC = () => {
                   {workout.startingReps && (
                     <View style={styles.configItem}>
                       <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                        Starting Reps
+                        Starting ladder count
                       </Text>
                       <Text variant="bodyLarge">{workout.startingReps}</Text>
                     </View>
@@ -641,16 +465,6 @@ const styles = StyleSheet.create({
   exerciseName: {
     fontWeight: '500',
     marginBottom: 4,
-  },
-  progressionContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  progressionIcon: {
-    fontSize: 16,
-    marginRight: 6,
-    fontWeight: 'bold',
   },
   previewSubtext: {
     marginBottom: spacing.sm,

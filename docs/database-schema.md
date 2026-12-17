@@ -1,6 +1,6 @@
 # Persistence Schema
 
-AsyncStorage contains unversioned JSON. TypeScript interfaces are compile-time only; current loaders do little runtime validation.
+AsyncStorage contains JSON. Measurement entries identify their format by the presence of a valid typed measurement.
 
 ## Keys and owners
 
@@ -21,16 +21,25 @@ type LadderType =
   | 'christmas' | 'ascending' | 'descending' | 'pyramid'
   | 'flexible' | 'chipper' | 'amrap' | 'forreps' | 'emom';
 
+type ExerciseMeasurement =
+  | { type: 'reps' }
+  | { type: 'distance'; displayUnit: 'm' | 'km' }
+  | { type: 'calories' }
+  | { type: 'seconds' }
+  | { type: 'custom'; unit: string };
+
 interface Exercise {
   position: number;
-  unit: string;
   name: string;
+  measurement: ExerciseMeasurement;
+  load?: ExerciseLoad;
   direction?: 'ascending' | 'descending' | 'constant';
-  startingReps?: number;
+  startingAmount?: number;
   stepSize?: number;
-  fixedReps?: number;
-  partialReps?: number;
-  repsPerRound?: number;
+  fixedAmount?: number;
+  partialAmount?: number;
+  amountPerRound?: number;
+  distanceMode?: 'fixed' | 'ladder';
 }
 
 interface EmomInterval {
@@ -51,6 +60,7 @@ interface Template {
 
 interface Round {
   roundNumber: number; startTime: Date; endTime?: Date; duration: number;
+  kind?: 'main' | 'buy-in' | 'buy-out' | 'partial';
 }
 
 interface Workout {
@@ -60,18 +70,19 @@ interface Workout {
   intervalSeconds?: number; emomCycles?: number; emomIntervals?: EmomInterval[];
   buyInOutExercise?: Exercise; hasBuyInOut?: boolean;
   buyInOutRestSeconds?: number; buyInCompleted?: boolean; buyOutCompleted?: boolean;
+  amrapTimeCapReached?: boolean;
   startTime: Date; endTime?: Date; status: 'incomplete' | 'completed';
   totalTime: number; rounds: Round[]; currentRoundIndex: number;
 }
 ```
 
-`ExerciseCatalogItem` is defined in `defaultExercises.ts` (not the domain types file) and contains `id`, `name`, optional `suggestedUnit`, `isCustom`, and optional usage metadata. `PausedWorkoutState` is private to `activeWorkoutStore.ts` and includes the active workout plus timer/pause/focus fields.
+`ExerciseCatalogItem` is defined in `defaultExercises.ts` (not the domain types file) and contains `id`, `name`, optional `measurement`, optional `supportsLoad`, and `isCustom`. `PausedWorkoutState` is private to `activeWorkoutStore.ts` and includes the active workout plus timer/pause/focus fields.
 
 ## Serialization and hydration
 
 Dates serialize to ISO strings. Template load rehydrates `createdAt`; history load rehydrates workout start/end and every round start/end; paused load rehydrates workout start and round/current-round dates. Adding a date anywhere requires updating all relevant loaders.
 
-The only implemented migration adds missing `ladderType = 'christmas'` and derives `maxRounds` from exercise count in workout, history, and paused paths. There is no schema version, migration registry, rollback, validation library, or quarantine for bad records.
+Loaders migrate legacy exercise unit strings and rep-named quantities in templates, history, paused sessions, buy-in/out exercises, and EMOM intervals. Catalog suggestions are migrated by the catalog store. A valid measurement marks canonical amounts and prevents repeated kilometers-to-meters conversion. Legacy keys remain in use. Where a legacy AMRAP record identifies its timeout segment or contains entered partial amounts, that segment is marked partial.
 
 ## Schema-change protocol
 

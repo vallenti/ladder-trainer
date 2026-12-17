@@ -16,46 +16,48 @@ This document records behavior enforced by the current application. “Required�
 - At least one named exercise is required; the UI permits at most 12.
 - Positions are contiguous integers starting at one.
 - Optional regular rest must be a positive integer; disabled rest persists as zero.
-- Units are free text; blank units are displayed as reps in several result views.
+- Reps, distance, calories, seconds, and custom units are supported. Distance is stored in whole meters and displayed in meters or kilometers. Kilometers accept up to three decimal places and either decimal separator.
+- Unit changes between m and km preserve the physical distance. Distance and external load are independent. Results multiply load by completed reps for repetition exercises and show the prescribed load alongside other measurements.
+- Shared ladders default new distance exercises to a fixed target in every round where the exercise appears. Follow ladder multiplies the base distance by the ladder count. Legacy shared distance ladders keep their original count and unit.
 - There is no uniqueness requirement for template names or exercise names within a template.
 
 ## Ladder rules
 
 ### Christmas
 
-Round N performs positions N down to 1. Each exercise’s reps equal its position. Maximum rounds is 12 and the template must contain at least as many exercises as rounds.
+Round N performs positions N down to 1. The ladder count for each exercise equals its position. Maximum rounds is 12 and the template must contain at least as many exercises as rounds.
 
 ### Ascending
 
-Every round contains every exercise. Reps are `startingReps + (round - 1) * stepSize`. Step and rounds must be positive. The current form does not separately validate global `startingReps` as positive; preserve compatibility or fix explicitly.
+Every round contains every exercise. The ladder count is `startingReps + (round - 1) * stepSize`. The editor requires a positive starting count, step and round count.
 
 ### Descending
 
-Every round contains every exercise. Reps are `startingReps - (round - 1) * stepSize`. Step and rounds must be positive. The current form does not guarantee the last round remains positive, so invalid-looking configurations can be persisted.
+Every round contains every exercise. Reps are `startingReps - (round - 1) * stepSize`. The editor requires a positive starting count, step and round count. Exercises that follow the ladder must stay positive through the last round.
 
 ### Pyramid
 
-Every round contains every exercise. With total R, peak index is `ceil(R/2)`; reps rise by step and then fall. Even round counts repeat the peak. Global starting reps is not used.
+Every round contains every exercise. With total R, peak index is `ceil(R/2)`; the ladder count rises by step and then falls. Even round counts repeat the peak. Global starting reps is not used.
 
 ### Reverse Pyramid
 
-Every round contains every exercise. With total R, bottom index is `ceil(R/2)`; reps fall by step and then rise. Even round counts repeat the bottom. Global starting reps is not used.
+Every round contains every exercise. With total R, bottom index is `ceil(R/2)`; the ladder count falls by step and then rises. Even round counts repeat the bottom. Global starting reps is not used.
 
 ### Flexible
 
-Every exercise has `ascending`, `descending`, or `constant`, a positive starting/fixed value, and a positive step for non-constant directions. Runtime descending reps clamp to zero. The create form attempts to ensure configurations cover `maxRounds`, but its ascending “calculated rounds” validation is based on the round count as though it were a target rep value; treat changes here as bug-sensitive.
+Every exercise has `ascending`, `descending`, or `constant`, a positive starting or fixed amount, and a positive step for non-constant directions. Runtime descending reps clamp to zero. The create form attempts to ensure configurations cover `maxRounds`, but its ascending “calculated rounds” validation is based on the round count as though it were a target rep value; treat changes here as bug-sensitive.
 
 ### Chipper
 
-Each exercise is one round in position order with positive `fixedReps`. On save, `maxRounds` is overwritten with the exercise count.
+Each exercise is one round in position order with positive `fixedAmount`. On save, `maxRounds` is overwritten with the exercise count.
 
 ### AMRAP
 
-Every round contains all exercises. Each exercise has positive `startingReps` and `stepSize >= 0`; zero means fixed. `timeCap` must exceed zero seconds. `maxRounds` persists as 999 solely as an internal “unlimited” sentinel. On timeout, the completion route may prompt for per-exercise reps from the incomplete round; those values are stored as `partialReps` on session exercises and added by AMRAP total calculations.
+Every round contains all exercises. Each exercise has positive `startingAmount` and `stepSize >= 0`; zero means fixed. `timeCap` must exceed zero seconds. `maxRounds` persists as 999 solely as an internal “unlimited” sentinel. On timeout, the in-progress main round is timed as partial. If a buy-out is configured, it follows the main round. The completion screen accepts amounts up to each exercise’s target for the partial round and stores them as `partialAmount`.
 
 ### For Reps
 
-Every round contains all exercises with positive per-exercise `repsPerRound`. `maxRounds` is positive and ends the workout.
+Every round contains all exercises with positive per-exercise `amountPerRound`. `maxRounds` is positive and ends the workout.
 
 ### EMOM
 
@@ -63,11 +65,11 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 
 ## Buy-in/out and rest
 
-- The saved create/edit workflow supports buy-in/out only for AMRAP, Chipper, and For Reps.
-- One embedded exercise definition is used for both buy-in and buy-out; its displayed count comes from `repsPerRound` or defaults to one.
+- New templates support buy-in/out in AMRAP, Chipper, and For Reps. Editing an existing template preserves its configured buy-in/out.
+- One embedded exercise definition is used for both buy-in and buy-out; its amount comes from `amountPerRound`. Older data without an amount preserves the previous fallback of one displayed unit.
 - An optional positive `buyInOutRestSeconds` is used after buy-in and before buy-out.
 - Completion flags are stored on the session.
-- Timing for buy-in/out is currently mixed into `Workout.rounds`; consumers infer the first/last special segments from flags. Do not assume every round entry is a main ladder round.
+- `Round.kind` identifies buy-in, buy-out, and partial AMRAP segments. Main rounds alone count toward main exercise totals.
 - Regular `restPeriodSeconds` occurs between main rounds when nonzero; the rest screen can be skipped and supports pause/discard.
 
 ## Session lifecycle and timing
@@ -92,7 +94,7 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 - Only completed workouts are added by the active store.
 - New history entries are prepended. Delete is permanent after confirmation.
 - Logbook search is case-insensitive by template name; an eight-digit `YYYYMMDD` query is interpreted as a local date. A date picker provides a second same-day filter.
-- Result totals come from the ladder strategy using `workout.rounds.length`; because special rounds share that array, buy-in/out can affect totals unless consumers compensate. This is a known ambiguity.
+- Completion, Logbook, and both share formats use the same result calculation. EMOM totals represent the prescribed amounts per completed work interval.
 - Image sharing requires native sharing availability and uses an off-screen `ViewShot`. Logbook also builds a native text share message.
 
 ## Benchmark and catalog rules

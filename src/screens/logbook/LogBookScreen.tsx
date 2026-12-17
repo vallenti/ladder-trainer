@@ -7,11 +7,10 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { spacing } from '../../constants/theme';
 import { useWorkoutHistoryStore } from '../../store/workoutHistoryStore';
 import { formatTime } from '../../utils/calculations';
-import { getLadderStrategy } from '../../utils/ladderStrategies';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ShareableWorkoutCard } from '../../components/ShareableWorkoutCard';
 import { shareWorkoutImage } from '../../utils/shareUtils';
-import { formatLoad, formatTotalLoad } from '../../utils/weight';
+import { formatExerciseTotal, formatRoundLabel, getWorkoutResult } from '../../utils/workoutAmounts';
 import { formatEmomLabel } from '../../utils/emom';
 
 const formatTimeWithMs = (totalSeconds: number): string => {
@@ -102,7 +101,7 @@ const formatDateToYYYYMMDD = (date: Date): string => {
 const LogbookScreen: React.FC = () => {
   const theme = useTheme();
   const navigation = useNavigation();
-  const { workoutHistory, deleteWorkoutFromHistory, savePartialRoundReps } = useWorkoutHistoryStore();
+  const { workoutHistory, deleteWorkoutFromHistory } = useWorkoutHistoryStore();
   const [expandedWorkoutId, setExpandedWorkoutId] = useState<string | null>(null);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [workoutToDelete, setWorkoutToDelete] = useState<string | null>(null);
@@ -199,10 +198,17 @@ const LogbookScreen: React.FC = () => {
 
   const confirmDelete = async () => {
     if (workoutToDelete) {
-      await deleteWorkoutFromHistory(workoutToDelete);
-      setDeleteDialogVisible(false);
-      setWorkoutToDelete(null);
-      setExpandedWorkoutId(null);
+      try {
+        await deleteWorkoutFromHistory(workoutToDelete);
+        setDeleteDialogVisible(false);
+        setWorkoutToDelete(null);
+        setExpandedWorkoutId(null);
+      } catch (error) {
+        console.error('Failed to delete workout:', error);
+        setDeleteDialogVisible(false);
+        setSnackbarMessage('Could not delete the workout. Try again.');
+        setSnackbarVisible(true);
+      }
     }
   };
 
@@ -229,16 +235,7 @@ const LogbookScreen: React.FC = () => {
     if (!workout) return;
 
     const { dateStr, timeStr } = formatDateTime(workout.startTime);
-    const ladderStrategy = getLadderStrategy(workout.ladderType, workout.stepSize || 1, workout.maxRounds, workout.startingReps, workout.emomIntervals);
-    
-    // Calculate exercise summary using ladder strategy
-    const exerciseTotals = workout.exercises.map(exercise => {
-      const totalAmount = ladderStrategy.calculateTotalReps(exercise, workout.rounds.length);
-      return {
-        ...exercise,
-        totalAmount
-      };
-    });
+    const result = getWorkoutResult(workout);
 
     // Format the share message
     const ladderTypeNames: Record<string, string> = {
@@ -259,46 +256,34 @@ const LogbookScreen: React.FC = () => {
     message += `📅 ${dateStr} at ${timeStr}\n`;
     if (workout.ladderType === 'amrap') {
       message += `⏱️ Total Time: ${formatTime(workout.totalTime)}\n`;
-      message += `🔄 Rounds Completed: ${workout.rounds.length - 1}+\n\n`;
+      message += `🔄 Rounds Completed: ${result.completedRounds}${result.partialRound ? '+' : ''}\n\n`;
     }
     else if (workout.ladderType === 'emom') {
       message += `⏱️ Total Time: ${formatTime(workout.totalTime)}\n`;
-      message += `🔄 Intervals: ${workout.rounds.length}/${workout.maxRounds} · ${workout.emomCycles || 1} cycles\n\n`;
+      message += `🔄 Intervals: ${result.completedRounds}/${workout.maxRounds} · ${workout.emomCycles || 1} cycles\n\n`;
     }
     else {
       message += `⏱️ Total Time: ${formatTimeWithMs(workout.totalTime)}\n`;
-      message += `🔄 Rounds Completed: ${workout.rounds.length}/${workout.maxRounds}\n\n`;
+      message += `🔄 Rounds Completed: ${result.completedRounds}/${workout.maxRounds}\n\n`;
     }
     
-    if (exerciseTotals.length > 0 || (workout.hasBuyInOut && workout.buyInOutExercise)) {
-      message += `💪 ${workout.ladderType === 'emom' ? 'Prescribed Volume' : 'Exercise Summary'}:\n`;
-      if (workout.hasBuyInOut && workout.buyInOutExercise) {
-        message += `  • BUY IN: ${workout.buyInOutExercise?.name || 'Exercise'}: ${workout.buyInOutExercise?.repsPerRound || 1} ${workout.buyInOutExercise?.unit || 'reps'}\n`;
+    if (result.entries.length) {
+      message += `${workout.ladderType === 'emom' ? 'Prescribed volume' : 'Exercise summary'}\n`;
+      for (const { name, exercise, amount } of result.entries) {
+        message += `  • ${name} · ${formatExerciseTotal(exercise, amount)}\n`;
       }
-      exerciseTotals.forEach(ex => {
-        message += `  • ${ex.name}: ${ex.totalAmount} ${ex.unit || 'reps'}${formatTotalLoad(ex.load, ex.totalAmount) ? ` · ${formatTotalLoad(ex.load, ex.totalAmount)}` : ''}\n`;
-      });
-      if (workout.hasBuyInOut && workout.buyInOutExercise) {
-        message += `  • BUY OUT: ${workout.buyInOutExercise?.name || 'Exercise'}: ${workout.buyInOutExercise?.repsPerRound || 1} ${workout.buyInOutExercise?.unit || 'reps'}\n`;
-      }
+      if (result.totalDistance) message += `  Total distance · ${result.totalDistance}\n`;
       message += '\n';
     }
-    
-    message += `🔥 ${workout.ladderType === 'emom' ? 'Interval Times' : 'Round Times'}:\n`;
-    if (workout.hasBuyInOut && workout.buyInCompleted && workout.rounds?.length > 0) {
-      message += `  Buy In: ${formatTimeWithMs(workout.rounds[0]?.duration || 0)}\n`;
+
+    message += `${workout.ladderType === 'emom' ? 'Interval times' : 'Round times'}\n`;
+    const rounds = workout.ladderType === 'emom'
+      ? workout.rounds.slice(0, workout.emomIntervals?.length)
+      : workout.rounds;
+    for (const round of rounds) {
+      message += `  ${formatRoundLabel(round, workout)} · ${formatTimeWithMs(round.duration)}\n`;
     }
-    const mainRounds = (workout.rounds || []).slice(
-      workout.hasBuyInOut && workout.buyInCompleted ? 1 : 0,
-      workout.hasBuyInOut && workout.buyOutCompleted ? -1 : undefined
-    ).slice(0, workout.ladderType === 'emom' ? workout.emomIntervals?.length || 0 : undefined);
-    mainRounds.forEach((round, index) => {
-      message += `  ${workout.ladderType === 'emom' ? 'Interval' : 'Round'} ${index + 1}: ${formatTimeWithMs(round?.duration || 0)}\n`;
-    });
-    if (workout.hasBuyInOut && workout.buyOutCompleted && workout.rounds?.length > 0) {
-      message += `  Buy Out: ${formatTimeWithMs(workout.rounds[workout.rounds.length - 1]?.duration || 0)}\n`;
-    }
-    
+
     message += `\n💪 Powered by LadFit`;
 
     try {
@@ -410,14 +395,7 @@ const LogbookScreen: React.FC = () => {
           filteredWorkouts.map((workout) => {
           const isExpanded = expandedWorkoutId === workout.id;
           const { dateStr, timeStr } = formatDateTime(workout.startTime);
-          const ladderStrategy = getLadderStrategy(workout.ladderType, workout.stepSize || 1, workout.maxRounds, workout.startingReps, workout.emomIntervals);
-          const exerciseTotals = workout.exercises.map(exercise => {
-            const totalAmount = ladderStrategy.calculateTotalReps(exercise, workout.rounds.length);
-            return {
-              ...exercise,
-              totalAmount
-            };
-          });
+          const result = getWorkoutResult(workout);
 
           return (
             <Card key={workout.id} style={[styles.workoutCard, { backgroundColor: theme.colors.surface }]} mode="elevated">
@@ -458,7 +436,7 @@ const LogbookScreen: React.FC = () => {
                       </View>
                       <View style={[styles.roundsBadge, { backgroundColor: theme.colors.surfaceVariant }]}>
                         <Text variant="bodySmall" style={[styles.roundsText, { color: theme.colors.onSurfaceVariant }]}>
-                          {workout.rounds.length} {workout.rounds.length === 1 ? 'round' : 'rounds'}
+                          {result.completedRounds}{result.partialRound ? '+' : ''} {workout.ladderType === 'emom' ? 'intervals' : result.completedRounds === 1 ? 'round' : 'rounds'}
                         </Text>
                       </View>
                     </View>
@@ -476,41 +454,16 @@ const LogbookScreen: React.FC = () => {
                               {workout.ladderType === 'emom' ? 'Prescribed Volume' : 'Exercise Summary'}
                             </Text>
                           </View>
-                          {workout.hasBuyInOut && workout.buyInOutExercise && (
-                            <View style={[styles.exerciseItem, styles.buyInOutExercise, { backgroundColor: theme.colors.primaryContainer }]}>
-                              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface, fontWeight: 'bold' }}>
-                                BUY IN: {workout.buyInOutExercise?.name || 'Exercise'}
-                              </Text>
+                          {result.entries.map(({ key, name, exercise, amount }) => (
+                            <View key={key} style={[styles.exerciseItem, { borderBottomColor: theme.colors.surfaceVariant }]}>
+                              <Text variant="bodyMedium" style={styles.exerciseLabel}>{name}</Text>
                               <Text variant="bodyMedium" style={[styles.exerciseTotal, { color: theme.colors.tertiary }]}>
-                                {workout.buyInOutExercise?.repsPerRound || 1} {(workout.buyInOutExercise?.unit || 'reps').toLowerCase()}
-                              </Text>
-                            </View>
-                          )}
-                          {exerciseTotals.map((exercise, index) => (
-                            <View 
-                              key={exercise.position} 
-                              style={[
-                                styles.exerciseItem,
-                                index < exerciseTotals.length - 1 && { borderBottomWidth: 1, borderBottomColor: theme.colors.surfaceVariant }
-                              ]}
-                            >
-                              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>
-                                {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
-                              </Text>
-                              <Text variant="bodyMedium" style={[styles.exerciseTotal, { color: theme.colors.tertiary }]}>
-                                {exercise.totalAmount} {(exercise.unit || 'reps').toLowerCase()}{formatTotalLoad(exercise.load, exercise.totalAmount) ? ` · ${formatTotalLoad(exercise.load, exercise.totalAmount)}` : ''}
+                                {formatExerciseTotal(exercise, amount)}
                               </Text>
                             </View>
                           ))}
-                          {workout.hasBuyInOut && workout.buyInOutExercise && (
-                            <View style={[styles.exerciseItem, styles.buyInOutExercise, { backgroundColor: theme.colors.primaryContainer }]}>
-                              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface, fontWeight: 'bold' }}>
-                                BUY OUT: {workout.buyInOutExercise?.name || 'Exercise'}
-                              </Text>
-                              <Text variant="bodyMedium" style={[styles.exerciseTotal, { color: theme.colors.tertiary }]}>
-                                {workout.buyInOutExercise?.repsPerRound || 1} {(workout.buyInOutExercise?.unit || 'reps').toLowerCase()}
-                              </Text>
-                            </View>
+                          {result.totalDistance && (
+                            <Text variant="titleSmall">Total distance · {result.totalDistance}</Text>
                           )}
                         </View>
 
@@ -521,45 +474,14 @@ const LogbookScreen: React.FC = () => {
                               {workout.ladderType === 'emom' ? `Interval Sequence · ${workout.emomCycles} cycles` : 'Round Times'}
                             </Text>
                           </View>
-                          {workout.hasBuyInOut && workout.buyInCompleted && workout.rounds?.length > 0 && (
-                            <View style={[styles.roundItem, styles.buyInOutRound, { backgroundColor: theme.colors.primaryContainer }]}>
-                              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface, fontWeight: 'bold' }}>
-                                Buy In
-                              </Text>
+                          {(workout.ladderType === 'emom' ? workout.rounds.slice(0, workout.emomIntervals?.length) : workout.rounds).map(round => (
+                            <View key={`${round.kind ?? 'main'}-${round.roundNumber}`} style={styles.roundItem}>
+                              <Text variant="bodyMedium">{formatRoundLabel(round, workout)}</Text>
                               <Text variant="bodyMedium" style={[styles.roundTime, { color: theme.colors.primary }]}>
-                                {formatTimeWithMs(workout.rounds[0]?.duration || 0)}
+                                {formatTimeWithMs(round.duration)}
                               </Text>
                             </View>
-                          )}
-                          {(workout.rounds || [])
-                            .slice(workout.hasBuyInOut && workout.buyInCompleted ? 1 : 0, workout.hasBuyInOut && workout.buyOutCompleted ? -1 : undefined)
-                            .slice(0, workout.ladderType === 'emom' ? workout.emomIntervals?.length || 0 : undefined)
-                            .map((round, index) => (
-                              <View 
-                                key={round.roundNumber} 
-                                style={[
-                                  styles.roundItem,
-                                  index < ((workout.rounds || []).slice(workout.hasBuyInOut && workout.buyInCompleted ? 1 : 0, workout.hasBuyInOut && workout.buyOutCompleted ? -1 : undefined).length - 1) && { borderBottomWidth: 1, borderBottomColor: theme.colors.surfaceVariant }
-                                ]}
-                              >
-                                <Text variant="bodyMedium" style={{ color: theme.colors.onSurface }}>
-                                  {workout.ladderType === 'emom' ? 'Interval' : 'Round'} {index + 1}
-                                </Text>
-                                <Text variant="bodyMedium" style={[styles.roundTime, { color: theme.colors.primary }]}>
-                                  {formatTimeWithMs(round?.duration || 0)}
-                                </Text>
-                              </View>
-                            ))}
-                          {workout.hasBuyInOut && workout.buyOutCompleted && workout.rounds?.length > 0 && (
-                            <View style={[styles.roundItem, styles.buyInOutRound, { backgroundColor: theme.colors.primaryContainer }]}>
-                              <Text variant="bodyMedium" style={{ color: theme.colors.onSurface, fontWeight: 'bold' }}>
-                                Buy Out
-                              </Text>
-                              <Text variant="bodyMedium" style={[styles.roundTime, { color: theme.colors.primary }]}>
-                                {formatTimeWithMs(workout.rounds[workout.rounds.length - 1]?.duration || 0)}
-                              </Text>
-                            </View>
-                          )}
+                          ))}
                         </View>
                         
                         <View style={styles.shareSection}>
@@ -841,12 +763,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.sm,
   },
-  buyInOutExercise: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: 8,
-    marginBottom: spacing.xs,
-  },
+  exerciseLabel: { flex: 1, flexShrink: 1 },
   exerciseTotal: {
     fontWeight: '600',
   },
@@ -854,12 +771,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: spacing.sm,
-  },
-  buyInOutRound: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: 8,
-    marginBottom: spacing.xs,
   },
   roundTime: {
     fontWeight: '600',

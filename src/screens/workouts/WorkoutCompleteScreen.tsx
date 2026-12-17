@@ -1,23 +1,17 @@
 import React, { useState, useRef } from 'react';
 import { View, ScrollView, StyleSheet, TouchableOpacity, PanResponder, Platform } from 'react-native';
 import { Text, Button, Card, useTheme, Portal, Dialog, TextInput, Snackbar } from 'react-native-paper';
-import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { RootStackScreenProps } from '../../types/navigation';
 import ViewShot from 'react-native-view-shot';
 import { useWorkoutHistoryStore } from '../../store/workoutHistoryStore';
 import { formatTime } from '../../utils/calculations';
-import { getLadderStrategy } from '../../utils/ladderStrategies';
+import { getWorkoutStrategy } from '../../utils/ladderStrategies';
 import { spacing } from '../../constants/theme';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { ShareableWorkoutCard } from '../../components/ShareableWorkoutCard';
 import { shareWorkoutImage } from '../../utils/shareUtils';
-import { formatLoad, formatTotalLoad } from '../../utils/weight';
-
-type RouteParams = {
-  WorkoutComplete: {
-    workoutId: string;
-    showPartialRoundInput?: boolean;
-  };
-};
+import { formatAmount, measurementUnit, parseAmount } from '../../utils/measurement';
+import { formatExerciseTotal, formatRoundLabel, getWorkoutResult } from '../../utils/workoutAmounts';
 
 const formatTimeWithMs = (totalSeconds: number): { main: string; ms: string } => {
   const seconds = Math.floor(totalSeconds);
@@ -38,14 +32,14 @@ const formatTimeWithMs = (totalSeconds: number): { main: string; ms: string } =>
   };
 };
 
-const WorkoutCompleteScreen: React.FC = () => {
+const WorkoutCompleteScreen: React.FC<RootStackScreenProps<'WorkoutComplete'>> = ({ route, navigation }) => {
   const theme = useTheme();
-  const navigation = useNavigation();
-  const route = useRoute<RouteProp<RouteParams, 'WorkoutComplete'>>();
-  const { workoutHistory, savePartialRoundReps } = useWorkoutHistoryStore();
+  const { workoutHistory, savePartialRoundAmounts } = useWorkoutHistoryStore();
   const [activeTab, setActiveTab] = useState<'exercises' | 'rounds'>('exercises');
   const [showPartialDialog, setShowPartialDialog] = useState(route.params?.showPartialRoundInput || false);
-  const [partialReps, setPartialReps] = useState<Record<number, string>>({});
+  const [partialAmounts, setPartialAmounts] = useState<Record<number, string>>({});
+  const [partialError, setPartialError] = useState('');
+  const [savingPartial, setSavingPartial] = useState(false);
   const [isGeneratingImage, setIsGeneratingImage] = useState(false);
   const [snackbarVisible, setSnackbarVisible] = useState(false);
   const [snackbarMessage, setSnackbarMessage] = useState('');
@@ -72,27 +66,38 @@ const WorkoutCompleteScreen: React.FC = () => {
   ).current;
 
   // Resolve the session by route identity; history order is not an identity contract.
-  const completedWorkout = workoutHistory.find(workout => workout.id === route.params?.workoutId) ?? workoutHistory[0];
+  const completedWorkout = workoutHistory.find(workout => workout.id === route.params?.workoutId);
 
   const handleDone = () => {
-    navigation.navigate('HomeTabs' as never);
+    navigation.navigate('HomeTabs', { screen: 'Workouts' });
   };
 
-  const handlePartialRepsConfirm = async () => {
-    if (!completedWorkout) return;
-    
-    // Update exercises with partial reps
-    const updatedExercises = completedWorkout.exercises.map(ex => ({
-      ...ex,
-      partialReps: parseInt(partialReps[ex.position] || '0', 10),
-    }));
-    
-    await savePartialRoundReps(completedWorkout.id, updatedExercises);
-    setShowPartialDialog(false);
+  const handlePartialConfirm = async () => {
+    if (!completedWorkout || savingPartial) return;
+    const updatedExercises = [];
+    for (const { exercise, amount } of partialTargets) {
+      const input = partialAmounts[exercise.position]?.trim() || '0';
+      const partialAmount = parseAmount(input, exercise.measurement, { min: 0, max: amount });
+      if (partialAmount === undefined) {
+        setPartialError(`${exercise.name}: enter an amount from zero to ${formatAmount(exercise.measurement, amount)}.`);
+        return;
+      }
+      updatedExercises.push({ ...exercise, partialAmount });
+    }
+    setSavingPartial(true);
+    try {
+      await savePartialRoundAmounts(completedWorkout.id, updatedExercises);
+      setShowPartialDialog(false);
+    } catch (error) {
+      console.error('Failed to save partial amounts:', error);
+      setPartialError('Could not save your partial round. Try again.');
+    } finally {
+      setSavingPartial(false);
+    }
   };
 
-  const handlePartialRepsSkip = () => {
-    setShowPartialDialog(false);
+  const handlePartialSkip = () => {
+    if (!savingPartial) setShowPartialDialog(false);
   };
 
   const handleShare = async () => {
@@ -121,16 +126,10 @@ const WorkoutCompleteScreen: React.FC = () => {
     );
   }
 
-  // Calculate exercise totals using ladder strategy
-  const ladderStrategy = getLadderStrategy(completedWorkout.ladderType, completedWorkout.stepSize || 1, completedWorkout.maxRounds, completedWorkout.startingReps, completedWorkout.emomIntervals);
-  const exerciseTotals = completedWorkout.exercises.map(exercise => {
-    const totalAmount = ladderStrategy.calculateTotalReps(exercise, completedWorkout.rounds.length);
-    
-    return {
-      ...exercise,
-      totalAmount
-    };
-  });
+  const result = getWorkoutResult(completedWorkout);
+  const partialTargets = showPartialDialog ? getWorkoutStrategy(completedWorkout).getExercisesForRound(
+    result.completedRounds + 1, completedWorkout.exercises,
+  ) : [];
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -195,69 +194,35 @@ const WorkoutCompleteScreen: React.FC = () => {
             <View {...panResponder.panHandlers} style={styles.swipeContainer}>
               {activeTab === 'exercises' ? (
                 <View style={styles.tabContent}>
-                  {/* Buy In Exercise */}
-                  {completedWorkout.hasBuyInOut && completedWorkout.buyInOutExercise && (
-                    <View style={[styles.exerciseSummaryItem, styles.buyInOutExercise, { borderBottomColor: theme.colors.outline, backgroundColor: theme.colors.primaryContainer }]}>
-                      <Text variant="bodyMedium" style={{ color: theme.colors.primary, fontWeight: 'bold' }}>BUY IN</Text>
-                      <Text variant="bodyLarge">{completedWorkout.buyInOutExercise?.name || 'Exercise'}</Text>
-                      <Text variant="bodyLarge" style={[styles.exerciseTotalText, { color: theme.colors.primary }]}>
-                        {completedWorkout.buyInOutExercise?.repsPerRound || 1} {(completedWorkout.buyInOutExercise?.unit || 'reps').toLowerCase()}
-                      </Text>
-                    </View>
-                  )}
-                  {exerciseTotals.map((exercise) => (
-                    <View key={exercise.position} style={[styles.exerciseSummaryItem, { borderBottomColor: theme.colors.outline }]}>
-                      <Text variant="bodyLarge">{exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}</Text>
+                  {result.entries.map(({ key, name, exercise, amount }) => (
+                    <View key={key} style={[styles.exerciseSummaryItem, { borderBottomColor: theme.colors.outline }]}>
+                      <Text variant="bodyLarge">{name}</Text>
                       <Text variant="bodyLarge" style={[styles.exerciseTotalText, { color: theme.colors.tertiary }]}>
-                        {exercise.totalAmount} {(exercise.unit || 'reps').toLowerCase()}{formatTotalLoad(exercise.load, exercise.totalAmount) ? ` · ${formatTotalLoad(exercise.load, exercise.totalAmount)}` : ''}
+                        {formatExerciseTotal(exercise, amount)}
                       </Text>
                     </View>
                   ))}
-                  {/* Buy Out Exercise */}
-                  {completedWorkout.hasBuyInOut && completedWorkout.buyInOutExercise && (
-                    <View style={[styles.exerciseSummaryItem, styles.buyInOutExercise, { borderBottomColor: theme.colors.outline, backgroundColor: theme.colors.primaryContainer }]}>
-                      <Text variant="bodyMedium" style={{ color: theme.colors.primary, fontWeight: 'bold' }}>BUY OUT</Text>
-                      <Text variant="bodyLarge">{completedWorkout.buyInOutExercise?.name || 'Exercise'}</Text>
-                      <Text variant="bodyLarge" style={[styles.exerciseTotalText, { color: theme.colors.primary }]}>
-                        {completedWorkout.buyInOutExercise?.repsPerRound || 1} {(completedWorkout.buyInOutExercise?.unit || 'reps').toLowerCase()}
-                      </Text>
-                    </View>
+                  {result.totalDistance && (
+                    <Text variant="titleSmall" style={{ marginTop: spacing.sm }}>Total distance · {result.totalDistance}</Text>
                   )}
                 </View>
               ) : (
                 <View style={styles.tabContent}>
-                  {/* Buy In Round */}
-                  {completedWorkout.hasBuyInOut && completedWorkout.buyInCompleted && completedWorkout.rounds?.length > 0 && (
-                    <View style={[styles.roundItem, styles.buyInOutRound, { borderBottomColor: theme.colors.outline, backgroundColor: theme.colors.primaryContainer }]}>
-                      <Text variant="bodyLarge" style={{ color: theme.colors.primary, fontWeight: 'bold' }}>Buy In</Text>
-                      <Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>
-                        {completedWorkout.rounds[0] ? formatTimeWithMs(completedWorkout.rounds[0].duration).main + formatTimeWithMs(completedWorkout.rounds[0].duration).ms : '-'}
-                      </Text>
+                  {completedWorkout.ladderType === 'emom' && (
+                    <View style={[styles.roundItem, { borderBottomColor: theme.colors.outline }]}>
+                      <Text variant="bodyLarge">Cycles</Text>
+                      <Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>{completedWorkout.emomCycles}</Text>
                     </View>
                   )}
-                  {completedWorkout.ladderType === 'emom' ? (
-                    <>
-                      <View style={[styles.roundItem, { borderBottomColor: theme.colors.outline }]}><Text variant="bodyLarge">Cycles</Text><Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>{completedWorkout.emomCycles}</Text></View>
-                      <View style={[styles.roundItem, { borderBottomColor: theme.colors.outline }]}><Text variant="bodyLarge">Work intervals</Text><Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>{(completedWorkout.emomIntervals || []).filter(interval => interval.type === 'work').length * (completedWorkout.emomCycles || 0)}</Text></View>
-                      <View style={[styles.roundItem, { borderBottomColor: theme.colors.outline }]}><Text variant="bodyLarge">Rest intervals</Text><Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>{(completedWorkout.emomIntervals || []).filter(interval => interval.type === 'rest').length * (completedWorkout.emomCycles || 0)}</Text></View>
-                    </>
-                  ) : (completedWorkout.rounds || []).slice(completedWorkout.hasBuyInOut && completedWorkout.buyInCompleted ? 1 : 0, completedWorkout.hasBuyInOut && completedWorkout.buyOutCompleted ? -1 : undefined).map((round, index) => (
-                    <View key={round.roundNumber} style={[styles.roundItem, { borderBottomColor: theme.colors.outline }]}>
-                      <Text variant="bodyLarge">{completedWorkout.ladderType === 'emom' ? 'Interval' : 'Round'} {index + 1}</Text>
-                      <Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>
-                        {formatTimeWithMs(round?.duration || 0).main}{formatTimeWithMs(round?.duration || 0).ms}
-                      </Text>
-                    </View>
-                  ))}
-                  {/* Buy Out Round */}
-                  {completedWorkout.hasBuyInOut && completedWorkout.buyOutCompleted && completedWorkout.rounds?.length > 0 && (
-                    <View style={[styles.roundItem, styles.buyInOutRound, { borderBottomColor: theme.colors.outline, backgroundColor: theme.colors.primaryContainer }]}>
-                      <Text variant="bodyLarge" style={{ color: theme.colors.primary, fontWeight: 'bold' }}>Buy Out</Text>
-                      <Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>
-                        {completedWorkout.rounds[completedWorkout.rounds.length - 1] ? formatTimeWithMs(completedWorkout.rounds[completedWorkout.rounds.length - 1].duration).main + formatTimeWithMs(completedWorkout.rounds[completedWorkout.rounds.length - 1].duration).ms : '-'}
-                      </Text>
-                    </View>
-                  )}
+                  {completedWorkout.rounds.map(round => {
+                    const time = formatTimeWithMs(round.duration);
+                    return (
+                      <View key={`${round.kind ?? 'main'}-${round.roundNumber}`} style={[styles.roundItem, { borderBottomColor: theme.colors.outline }]}>
+                        <Text variant="bodyLarge">{formatRoundLabel(round, completedWorkout)}</Text>
+                        <Text variant="bodyLarge" style={[styles.roundTime, { color: theme.colors.primary }]}>{time.main}{time.ms}</Text>
+                      </View>
+                    );
+                  })}
                 </View>
               )}
             </View>
@@ -300,28 +265,35 @@ const WorkoutCompleteScreen: React.FC = () => {
 
       {/* Partial Round Input Dialog for AMRAP */}
       <Portal>
-        <Dialog visible={showPartialDialog} onDismiss={handlePartialRepsSkip}>
-          <Dialog.Title>Partial Round Reps</Dialog.Title>
+        <Dialog visible={showPartialDialog} onDismiss={handlePartialSkip} dismissable={!savingPartial}>
+          <Dialog.Title>Partial round</Dialog.Title>
           <Dialog.Content>
-            <Text variant="bodyMedium" style={{ marginBottom: spacing.md }}>
-              Enter the reps you completed in the last (incomplete) round:
-            </Text>
-            {completedWorkout?.exercises.map((exercise) => (
-              <TextInput
-                key={exercise.position}
-                mode="outlined"
-                label={exercise.name}
-                value={partialReps[exercise.position] || ''}
-                onChangeText={(value) => setPartialReps({ ...partialReps, [exercise.position]: value })}
-                keyboardType="numeric"
-                style={{ marginBottom: spacing.sm }}
-                right={<TextInput.Affix text={exercise.unit || 'reps'} />}
-              />
-            ))}
+            <Text variant="bodyMedium">Enter what you completed in the final round. Blank fields count as zero.</Text>
           </Dialog.Content>
+          <Dialog.ScrollArea>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 290 }} contentContainerStyle={{ paddingVertical: spacing.sm }}>
+              {partialTargets.map(({ exercise }) => (
+                <TextInput
+                  key={exercise.position}
+                  mode="outlined"
+                  label={exercise.name}
+                  accessibilityLabel={`${exercise.name} in ${measurementUnit(exercise.measurement)}`}
+                  value={partialAmounts[exercise.position] ?? ''}
+                  onChangeText={value => {
+                    setPartialAmounts(previous => ({ ...previous, [exercise.position]: value }));
+                    setPartialError('');
+                  }}
+                  keyboardType={exercise.measurement.type === 'distance' && exercise.measurement.displayUnit === 'km' ? 'decimal-pad' : 'number-pad'}
+                  style={{ marginBottom: spacing.sm }}
+                  right={<TextInput.Affix text={measurementUnit(exercise.measurement)} />}
+                />
+              ))}
+              {partialError ? <Text style={{ color: theme.colors.error }} accessibilityLiveRegion="polite">{partialError}</Text> : null}
+            </ScrollView>
+          </Dialog.ScrollArea>
           <Dialog.Actions>
-            <Button onPress={handlePartialRepsSkip}>Skip</Button>
-            <Button onPress={handlePartialRepsConfirm}>Confirm</Button>
+            <Button onPress={handlePartialSkip} disabled={savingPartial}>Skip</Button>
+            <Button onPress={handlePartialConfirm} loading={savingPartial} disabled={savingPartial}>Confirm</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -407,12 +379,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
   },
-  buyInOutExercise: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: 8,
-    marginBottom: spacing.xs,
-  },
   exerciseTotalText: {
     fontWeight: 'bold',
   },
@@ -421,12 +387,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: spacing.sm,
     borderBottomWidth: 1,
-  },
-  buyInOutRound: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-    borderRadius: 8,
-    marginBottom: spacing.xs,
   },
   roundTime: {
     fontWeight: 'bold',

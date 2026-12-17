@@ -7,7 +7,7 @@ interface WorkoutHistoryStore {
   loadHistory: () => Promise<void>;
   addWorkout: (workout: Workout) => Promise<void>;
   deleteWorkoutFromHistory: (workoutId: string) => Promise<void>;
-  savePartialRoundReps: (workoutId: string, exercises: Exercise[]) => Promise<void>;
+  savePartialRoundAmounts: (workoutId: string, exercises: Exercise[]) => Promise<void>;
 }
 
 export const useWorkoutHistoryStore = create<WorkoutHistoryStore>((set, get) => ({
@@ -28,17 +28,12 @@ export const useWorkoutHistoryStore = create<WorkoutHistoryStore>((set, get) => 
       return workout;
     });
     
-    // Save migrated data if any changes were made
-    if (history.some((w, i) => !loadedHistory[i].ladderType)) {
-      await saveWorkoutHistory(history);
-    }
-    
     set({ workoutHistory: history });
   },
 
   addWorkout: async (workout: Workout) => {
     const { workoutHistory } = get();
-    const updatedHistory = [workout, ...workoutHistory];
+    const updatedHistory = [workout, ...workoutHistory.filter(existing => existing.id !== workout.id)];
     await saveWorkoutHistory(updatedHistory);
     set({ workoutHistory: updatedHistory });
   },
@@ -50,7 +45,7 @@ export const useWorkoutHistoryStore = create<WorkoutHistoryStore>((set, get) => 
     set({ workoutHistory: updatedHistory });
   },
 
-  savePartialRoundReps: async (workoutId: string, exercises: Exercise[]) => {
+  savePartialRoundAmounts: async (workoutId: string, exercises: Exercise[]) => {
     const { workoutHistory } = get();
     const updatedHistory = workoutHistory.map(w => {
       if (w.id === workoutId) {

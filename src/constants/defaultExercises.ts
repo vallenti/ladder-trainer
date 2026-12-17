@@ -3,10 +3,12 @@
  * Each exercise includes a suggested unit that will auto-fill when selected.
  */
 
+import { ExerciseMeasurement } from '../types';
+
 export interface ExerciseCatalogItem {
   id: string;
   name: string;
-  suggestedUnit?: string; // 'reps', 'calories', 'meters', etc.
+  measurement?: ExerciseMeasurement;
   supportsLoad?: boolean;
   isCustom: boolean;      // false for defaults, true for user-added
 }
@@ -60,25 +62,25 @@ export const DEFAULT_EXERCISES: Omit<ExerciseCatalogItem, 'id' | 'usageCount' | 
   { name: 'Dumbbell Snatches', supportsLoad: true, isCustom: false },
   
   // Cardio
-  { name: 'Run', suggestedUnit: 'meters', isCustom: false },
-  { name: 'Row', suggestedUnit: 'calories', isCustom: false },
-  { name: 'Bike', suggestedUnit: 'calories', isCustom: false },
-  { name: 'Ski Erg', suggestedUnit: 'calories', isCustom: false },
-  { name: 'Assault Bike', suggestedUnit: 'calories', isCustom: false },
+  { name: 'Run', measurement: { type: 'distance', displayUnit: 'm' }, isCustom: false },
+  { name: 'Row', measurement: { type: 'calories' }, isCustom: false },
+  { name: 'Bike', measurement: { type: 'calories' }, isCustom: false },
+  { name: 'Ski Erg', measurement: { type: 'calories' }, isCustom: false },
+  { name: 'Assault Bike', measurement: { type: 'calories' }, isCustom: false },
   
   // Core & Other
-  { name: 'Plank Hold', suggestedUnit: 'seconds', isCustom: false },
-  { name: 'Hollow Hold', suggestedUnit: 'seconds', isCustom: false },
-  { name: 'L-Sit', suggestedUnit: 'seconds', isCustom: false },
+  { name: 'Plank Hold', measurement: { type: 'seconds' }, isCustom: false },
+  { name: 'Hollow Hold', measurement: { type: 'seconds' }, isCustom: false },
+  { name: 'L-Sit', measurement: { type: 'seconds' }, isCustom: false },
   { name: 'Russian Twists', isCustom: false },
   { name: 'V-ups', isCustom: false },
   { name: 'GHD Sit-ups', isCustom: false },
   { name: 'Back Extensions', isCustom: false },
   { name: 'Rope Climbs', isCustom: false },
-  { name: 'Bear Crawls', suggestedUnit: 'meters', isCustom: false },
-  { name: 'Farmers Carry', suggestedUnit: 'meters', supportsLoad: true, isCustom: false },
-  { name: 'Sled Push', suggestedUnit: 'meters', supportsLoad: true, isCustom: false },
-  { name: 'Sled Pull', suggestedUnit: 'meters', supportsLoad: true, isCustom: false },
+  { name: 'Bear Crawls', measurement: { type: 'distance', displayUnit: 'm' }, isCustom: false },
+  { name: 'Farmers Carry', measurement: { type: 'distance', displayUnit: 'm' }, supportsLoad: true, isCustom: false },
+  { name: 'Sled Push', measurement: { type: 'distance', displayUnit: 'm' }, supportsLoad: true, isCustom: false },
+  { name: 'Sled Pull', measurement: { type: 'distance', displayUnit: 'm' }, supportsLoad: true, isCustom: false },
 ];
 
 /**

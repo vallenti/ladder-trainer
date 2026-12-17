@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Template, Workout } from '../types';
+import { Round, Template, Workout } from '../types';
 import { generateBenchmarkWorkouts, BENCHMARKS_INITIALIZED_KEY } from '../constants/benchmarkWorkouts';
+
+import { hydrateExerciseFields, hydrateLegacyAmrapRounds } from './measurementMigration';
 
 const WORKOUTS_KEY = '@workouts';
 const WORKOUT_HISTORY_KEY = '@workout_history';
@@ -9,7 +11,8 @@ export const loadWorkouts = async (): Promise<Template[]> => {
   try {
     const data = await AsyncStorage.getItem(WORKOUTS_KEY);
     if (!data) return [];
-    const workouts = JSON.parse(data);
+    const workouts: unknown = JSON.parse(data);
+    if (!Array.isArray(workouts)) return [];
     
     // Filter out any workouts that fail to parse
     const validWorkouts: Template[] = [];
@@ -18,6 +21,7 @@ export const loadWorkouts = async (): Promise<Template[]> => {
       try {
         const workout = {
           ...w,
+          ...hydrateExerciseFields(w),
           createdAt: new Date(w.createdAt),
         };
         validWorkouts.push(workout);
@@ -46,7 +50,8 @@ export const loadWorkoutHistory = async (): Promise<Workout[]> => {
   try {
     const data = await AsyncStorage.getItem(WORKOUT_HISTORY_KEY);
     if (!data) return [];
-    const history = JSON.parse(data);
+    const history: unknown = JSON.parse(data);
+    if (!Array.isArray(history)) return [];
     
     // Filter out any workouts that fail to parse
     const validWorkouts: Workout[] = [];
@@ -55,14 +60,16 @@ export const loadWorkoutHistory = async (): Promise<Workout[]> => {
       try {
         const workout = {
           ...w,
+          ...hydrateExerciseFields(w),
           startTime: new Date(w.startTime),
           endTime: w.endTime ? new Date(w.endTime) : undefined,
-          rounds: w.rounds?.map((r: any) => ({
+          rounds: w.rounds?.map((r: Round) => ({
             ...r,
             startTime: new Date(r.startTime),
             endTime: r.endTime ? new Date(r.endTime) : undefined,
           })) || [],
         };
+        hydrateLegacyAmrapRounds(workout);
         validWorkouts.push(workout);
       } catch (itemError) {
         console.warn('Skipping invalid workout entry:', itemError);
@@ -89,6 +96,7 @@ export const saveWorkoutHistory = async (history: Workout[]): Promise<void> => {
     await AsyncStorage.setItem(WORKOUT_HISTORY_KEY, JSON.stringify(history));
   } catch (error) {
     console.error('Error saving workout history:', error);
+    throw error;
   }
 };
 

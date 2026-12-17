@@ -6,8 +6,8 @@ export type RootStackParamList = {
   HomeTabs: NavigatorScreenParams<HomeTabParamList>;
   Countdown: { workoutId: string };
   ActiveWorkout: { workoutId: string };
-  Rest: { workoutId: string };
-  WorkoutComplete: { workoutId: string };
+  Rest: { workoutId: string; restDuration?: number; nextPhase?: 'main' | 'buyout' };
+  WorkoutComplete: { workoutId: string; showPartialRoundInput?: boolean };
   Legal: undefined;
 };
 

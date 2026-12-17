@@ -3,9 +3,8 @@ import { View, StyleSheet } from 'react-native';
 import { Text, useTheme } from 'react-native-paper';
 import { Workout } from '../types';
 import { formatTime } from '../utils/calculations';
-import { getLadderStrategy } from '../utils/ladderStrategies';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { formatLoad, formatTotalLoad } from '../utils/weight';
+import { formatExerciseTotal, formatRoundLabel, getWorkoutResult } from '../utils/workoutAmounts';
 import { formatEmomLabel } from '../utils/emom';
 
 interface ShareableWorkoutCardProps {
@@ -19,18 +18,7 @@ export const ShareableWorkoutCard: React.FC<ShareableWorkoutCardProps> = ({
 }) => {
   const theme = useTheme();
   
-  const ladderStrategy = getLadderStrategy(
-    workout.ladderType, 
-    workout.stepSize || 1, 
-    workout.maxRounds, 
-    workout.startingReps,
-    workout.emomIntervals
-  );
-  
-  const exerciseTotals = workout.exercises.map(exercise => ({
-    ...exercise,
-    totalAmount: ladderStrategy.calculateTotalReps(exercise, workout.rounds.length)
-  }));
+  const result = getWorkoutResult(workout);
 
   const getLadderTypeName = () => {
     switch (workout.ladderType) {
@@ -99,7 +87,7 @@ export const ShareableWorkoutCard: React.FC<ShareableWorkoutCardProps> = ({
               {workout.ladderType === 'emom' ? 'Intervals' : 'Rounds'}
             </Text>
             <Text style={[styles.statValue, { color: theme.colors.onPrimaryContainer }]}>
-              {workout.ladderType === 'amrap' ? `${workout.rounds.length - 1}+` : workout.rounds.length}
+              {result.completedRounds}{result.partialRound ? '+' : ''}
             </Text>
           </View>
           <View style={styles.stat}>
@@ -118,19 +106,20 @@ export const ShareableWorkoutCard: React.FC<ShareableWorkoutCardProps> = ({
         <Text style={[styles.sectionTitle, { color: theme.colors.onSurface }]}>
           {workout.ladderType === 'emom' ? 'Prescribed Volume' : 'Exercise Summary'}
         </Text>
-        {exerciseTotals.map((ex) => (
+        {result.entries.map(({ key, name, exercise, amount }) => (
           <View 
-            key={ex.position} 
+            key={key}
             style={[styles.exerciseRow, { borderBottomColor: theme.colors.outlineVariant }]}
           >
             <Text style={[styles.exerciseName, { color: theme.colors.onSurface }]}>
-              {ex.name}{formatLoad(ex.load) ? ` · ${formatLoad(ex.load)}` : ''}
+              {name}
             </Text>
             <Text style={[styles.exerciseTotal, { color: theme.colors.tertiary }]}>
-              {ex.totalAmount} {(ex.unit || 'reps').toLowerCase()}{formatTotalLoad(ex.load, ex.totalAmount) ? ` · ${formatTotalLoad(ex.load, ex.totalAmount)}` : ''}
+              {formatExerciseTotal(exercise, amount)}
             </Text>
           </View>
         ))}
+        {result.totalDistance && <Text variant="titleSmall">Total distance · {result.totalDistance}</Text>}
       </View>
 
       {/* Round Breakdown */}
@@ -141,9 +130,9 @@ export const ShareableWorkoutCard: React.FC<ShareableWorkoutCardProps> = ({
           </Text>
           <View style={styles.roundsGrid}>
             {workout.rounds.map((round) => (
-              <View key={round.roundNumber} style={styles.roundBadge}>
+              <View key={`${round.kind ?? 'main'}-${round.roundNumber}`} style={styles.roundBadge}>
                 <Text style={[styles.roundNumber, { color: theme.colors.onSurfaceVariant }]}>
-                  {workout.ladderType === 'emom' ? 'I' : 'R'}{round.roundNumber}
+                  {formatRoundLabel(round, workout)}
                 </Text>
                 <Text style={[styles.roundTime, { color: theme.colors.primary }]}>
                   {formatTime(round.duration)}

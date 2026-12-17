@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, ScrollView, StyleSheet, Platform, BackHandler, useWindowDimensions, Animated } from 'react-native';
 import { Text, Button, Card, ProgressBar, Appbar, Portal, Dialog, IconButton, useTheme } from 'react-native-paper';
-import { useNavigation } from '@react-navigation/native';
+import { RootStackScreenProps } from '../../types/navigation';
 import { useActiveWorkoutStore } from '../../store/activeWorkoutStore';
 import { formatTime } from '../../utils/calculations';
-import { getLadderStrategy } from '../../utils/ladderStrategies';
+import { getWorkoutStrategy } from '../../utils/ladderStrategies';
 import { spacing } from '../../constants/theme';
-import { Exercise } from '../../types';
+import { formatAmount } from '../../utils/measurement';
+import { buyInOutAmount, formatExercisePrescription } from '../../utils/workoutAmounts';
 import * as Haptics from 'expo-haptics';
 import { playSuccessSound } from '../../utils/soundUtils';
 import { formatLoad } from '../../utils/weight';
-import { formatEmomLabel, getEmomInterval } from '../../utils/emom';
+import { formatEmomLabel } from '../../utils/emom';
 
 const formatTimeWithMs = (totalSeconds: number): { main: string; ms: string } => {
   const seconds = Math.floor(totalSeconds);
@@ -31,9 +32,8 @@ const formatTimeWithMs = (totalSeconds: number): { main: string; ms: string } =>
   };
 };
 
-const ActiveWorkoutScreen: React.FC = () => {
+const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ navigation }) => {
   const theme = useTheme();
-  const navigation = useNavigation();
   const { width, height } = useWindowDimensions();
   const isLandscape = width > height;
   
@@ -41,7 +41,9 @@ const ActiveWorkoutScreen: React.FC = () => {
     activeWorkout, 
     completeRound, 
     syncEmomProgress,
-    startNextRound, 
+    startNextRound,
+    startCurrentRound,
+    startAmrapBuyOut,
     completeWorkout,
     completeBuyIn,
     completeBuyOut,
@@ -64,7 +66,8 @@ const ActiveWorkoutScreen: React.FC = () => {
   const [frozenElapsedTime, setFrozenElapsedTime] = useState(storeElapsedTime);
   const [showSuccessCheckmark, setShowSuccessCheckmark] = useState(false);
   const lastEmomIntervalRef = useRef(0);
-  const emomCompletingRef = useRef(false);
+  const completingRef = useRef(false);
+  const roundTransitionRef = useRef(false);
 
   // Animation refs
   const buttonScale = useRef(new Animated.Value(1)).current;
@@ -99,14 +102,14 @@ const ActiveWorkoutScreen: React.FC = () => {
             }
             lastEmomIntervalRef.current = completedIntervals;
           }
-          if (completedIntervals >= activeWorkout.maxRounds && !emomCompletingRef.current) {
-            emomCompletingRef.current = true;
+          if (completedIntervals >= activeWorkout.maxRounds) {
             handleWorkoutComplete();
           }
         }
         
         // Check time cap for AMRAP workouts
-        if (activeWorkout.ladderType === 'amrap' && activeWorkout.timeCap && elapsed >= activeWorkout.timeCap) {
+        if (activeWorkout.ladderType === 'amrap' && !activeWorkout.amrapTimeCapReached
+          && activeWorkout.timeCap && elapsed >= activeWorkout.timeCap) {
           // Time cap reached - trigger partial round completion
           handleTimeCapReached();
         }
@@ -146,7 +149,7 @@ const ActiveWorkoutScreen: React.FC = () => {
 
   const currentRound = activeWorkout.currentRoundIndex + 1;
   const totalRounds = activeWorkout.maxRounds;
-  const ladderStrategy = getLadderStrategy(activeWorkout.ladderType, activeWorkout.stepSize || 1, activeWorkout.maxRounds, activeWorkout.startingReps, activeWorkout.emomIntervals);
+  const ladderStrategy = getWorkoutStrategy(activeWorkout);
   const isEmom = activeWorkout.ladderType === 'emom';
   const emomIntervalSeconds = activeWorkout.intervalSeconds || 60;
   const emomRemaining = isEmom
@@ -156,18 +159,22 @@ const ActiveWorkoutScreen: React.FC = () => {
     : elapsedTime;
   const emomSequenceIndex = isEmom && activeWorkout.emomIntervals?.length ? activeWorkout.currentRoundIndex % activeWorkout.emomIntervals.length : 0;
   const currentEmomInterval = isEmom ? activeWorkout.emomIntervals?.[emomSequenceIndex] : undefined;
-  const nextEmomInterval = isEmom && activeWorkout.emomIntervals?.length ? activeWorkout.emomIntervals[(emomSequenceIndex + 1) % activeWorkout.emomIntervals.length] : undefined;
+  const nextEmomInterval = isEmom && currentRound < totalRounds && activeWorkout.emomIntervals?.length
+    ? activeWorkout.emomIntervals[(emomSequenceIndex + 1) % activeWorkout.emomIntervals.length] : undefined;
   const emomCycle = isEmom && activeWorkout.emomIntervals?.length ? Math.floor(activeWorkout.currentRoundIndex / activeWorkout.emomIntervals.length) + 1 : 1;
   
   // Determine current phase: buy-in, main workout, or buy-out
   const hasBuyInOut = activeWorkout.hasBuyInOut && activeWorkout.buyInOutExercise;
   const isInBuyIn = hasBuyInOut && !activeWorkout.buyInCompleted;
-  const isInBuyOut = hasBuyInOut && activeWorkout.buyInCompleted && currentRound > totalRounds && !activeWorkout.buyOutCompleted;
+  const isInBuyOut = hasBuyInOut && activeWorkout.buyInCompleted
+    && (currentRound > totalRounds || activeWorkout.amrapTimeCapReached) && !activeWorkout.buyOutCompleted;
   const isInMainWorkout = !isInBuyIn && !isInBuyOut;
   
-  const exercisesInRound = isInBuyIn || isInBuyOut 
-    ? (activeWorkout.buyInOutExercise ? [activeWorkout.buyInOutExercise] : [])
+  const buyExercise = isInBuyIn || isInBuyOut ? activeWorkout.buyInOutExercise : undefined;
+  const exercisesInRound = buyExercise
+    ? [{ exercise: buyExercise, amount: buyInOutAmount(buyExercise) }]
     : ladderStrategy.getExercisesForRound(currentRound, activeWorkout.exercises);
+  const nextEmomExercise = nextEmomInterval?.exercises[0];
   const progress = activeWorkout.currentRoundIndex / totalRounds;
 
   // Animation functions
@@ -262,80 +269,105 @@ const ActiveWorkoutScreen: React.FC = () => {
   };
 
   const handleRoundComplete = async () => {
-    // Trigger all feedback animations
-    await triggerSuccessFeedback();
+    if (roundTransitionRef.current || completingRef.current) return;
+    roundTransitionRef.current = true;
+    try {
+      await triggerSuccessFeedback();
+      if (completingRef.current) return;
 
-    if (isInBuyIn) {
-      // Complete buy-in
-      completeBuyIn();
-      
-      // Check if there's a rest period after buy-in
-      if (activeWorkout.buyInOutRestSeconds && activeWorkout.buyInOutRestSeconds > 0) {
-        // @ts-ignore
-        navigation.navigate('Rest', { 
-          workoutId: activeWorkout.id, 
-          restDuration: activeWorkout.buyInOutRestSeconds,
-          nextPhase: 'main'
-        });
-      }
-      // Don't call startNextRound here - the UI will update to show round 1 of main workout
-    } else if (isInMainWorkout && currentRound < totalRounds) {
-      // Complete current round of main workout
-      completeRound();
-      
-      if (activeWorkout.restPeriodSeconds > 0) {
-        // Go to rest screen
-        // @ts-ignore
-        navigation.navigate('Rest', { workoutId: activeWorkout.id });
-      } else {
-        // Start next round immediately
-        startNextRound();
-      }
-    } else if (isInMainWorkout && currentRound >= totalRounds) {
-      // Main workout complete
-      completeRound();
-      
-      if (hasBuyInOut) {
-        // Proceed to buy-out - increment round to trigger buy-out phase
-        startNextRound();
-        
+      if (isInBuyIn) {
+        // Complete buy-in
+        completeBuyIn();
+
+        // Check if there's a rest period after buy-in
         if (activeWorkout.buyInOutRestSeconds && activeWorkout.buyInOutRestSeconds > 0) {
-          // @ts-ignore
-          navigation.navigate('Rest', { 
-            workoutId: activeWorkout.id, 
+          navigation.navigate('Rest', {
+            workoutId: activeWorkout.id,
             restDuration: activeWorkout.buyInOutRestSeconds,
-            nextPhase: 'buyout'
+            nextPhase: 'main'
           });
+        } else {
+          startCurrentRound();
         }
-        // If no rest, the UI will update to show buy-out (currentRound > totalRounds)
-      } else {
-        // No buy-out, workout complete
-        handleWorkoutComplete();
+      } else if (isInMainWorkout && currentRound < totalRounds) {
+        // Complete current round of main workout
+        completeRound();
+
+        if (activeWorkout.restPeriodSeconds > 0) {
+          // Go to rest screen
+          navigation.navigate('Rest', { workoutId: activeWorkout.id });
+        } else {
+          // Start next round immediately
+          startNextRound();
+        }
+      } else if (isInMainWorkout && currentRound >= totalRounds) {
+        // Main workout complete
+        completeRound();
+
+        if (hasBuyInOut) {
+          // Proceed to buy-out - increment round to trigger buy-out phase
+          startNextRound();
+
+          if (activeWorkout.buyInOutRestSeconds && activeWorkout.buyInOutRestSeconds > 0) {
+            navigation.navigate('Rest', {
+              workoutId: activeWorkout.id,
+              restDuration: activeWorkout.buyInOutRestSeconds,
+              nextPhase: 'buyout'
+            });
+          }
+        } else {
+          // No buy-out, workout complete
+          await handleWorkoutComplete();
+        }
+      } else if (isInBuyOut) {
+        // Complete buy-out and finish workout
+        completeBuyOut();
+        await handleWorkoutComplete(activeWorkout.rounds.some(round => round.kind === 'partial'));
       }
-    } else if (isInBuyOut) {
-      // Complete buy-out and finish workout
-      completeBuyOut();
-      handleWorkoutComplete();
+    } finally {
+      roundTransitionRef.current = false;
     }
   };
 
-  const handleWorkoutComplete = async () => {
-    await completeWorkout();
-    // @ts-ignore
-    navigation.replace('WorkoutComplete', { workoutId: activeWorkout.id });
+  const handleWorkoutComplete = async (includePartialRound = false) => {
+    if (completingRef.current) return;
+    completingRef.current = true;
+    try {
+      if (includePartialRound) completeRound('partial');
+      await completeWorkout();
+      const params = { workoutId: activeWorkout.id, showPartialRoundInput: includePartialRound };
+      if (navigation.isFocused()) navigation.replace('WorkoutComplete', params);
+      else navigation.navigate('WorkoutComplete', params);
+    } catch (error) {
+      completingRef.current = false;
+      console.error('Failed to finish workout:', error);
+    }
   };
 
-  const handleTimeCapReached = async () => {
-    // For AMRAP, complete the current round and navigate to workout complete with partial round input
-    completeRound();
-    await completeWorkout();
-    // @ts-ignore
-    navigation.replace('WorkoutComplete', { workoutId: activeWorkout.id, showPartialRoundInput: true });
+  const handleTimeCapReached = () => {
+    if (isInBuyOut || completingRef.current) return;
+    const { currentRoundStartTime } = useActiveWorkoutStore.getState();
+    const alreadyCaptured = activeWorkout.rounds.some(round => round.kind === 'partial');
+    if (hasBuyInOut && isInMainWorkout && activeWorkout.buyInCompleted && !activeWorkout.buyOutCompleted) {
+      startAmrapBuyOut();
+      if (activeWorkout.buyInOutRestSeconds) {
+        navigation.navigate('Rest', {
+          workoutId: activeWorkout.id,
+          restDuration: activeWorkout.buyInOutRestSeconds,
+          nextPhase: 'buyout',
+        });
+      } else {
+        startCurrentRound();
+        if (!navigation.isFocused()) navigation.goBack();
+      }
+      return;
+    }
+    handleWorkoutComplete(Boolean(isInMainWorkout && (currentRoundStartTime || alreadyCaptured)));
   };
 
   const handleQuit = () => {
     setQuitDialogVisible(false);
-    navigation.navigate('HomeTabs' as never);
+    navigation.navigate('HomeTabs', { screen: 'Workouts' });
   };
 
   const handlePause = () => {
@@ -360,7 +392,7 @@ const ActiveWorkoutScreen: React.FC = () => {
   const handleStopAndDiscard = async () => {
     await discardPausedWorkout();
     setPauseDialogVisible(false);
-    navigation.navigate('HomeTabs' as never);
+    navigation.navigate('HomeTabs', { screen: 'Workouts' });
   };
 
   const toggleViewMode = () => {
@@ -460,14 +492,21 @@ const ActiveWorkoutScreen: React.FC = () => {
                 <Text variant="bodyMedium" style={{ textAlign: 'center', color: theme.colors.onSurfaceVariant, marginBottom: spacing.md }}>Interval {emomSequenceIndex + 1} of {activeWorkout.emomIntervals?.length} · Total {currentRound} of {totalRounds}</Text>
                 {currentEmomInterval?.type === 'rest' ? (
                   <Text variant="displaySmall" style={{ textAlign: 'center', color: theme.colors.primary, fontWeight: 'bold' }}>REST</Text>
-                ) : exercisesInRound.map(item => {
-                  const exercise = 'exercise' in item ? item.exercise : item;
-                  const reps = 'reps' in item ? item.reps : exercise.repsPerRound || 0;
-                  return <View key={exercise.position} style={[styles.exerciseRow, { borderBottomColor: theme.colors.outline }]}><View style={styles.repsContainer}><Text variant="titleLarge" style={[styles.repsNumber, { color: theme.colors.primary }]}>{reps}</Text></View><Text variant="bodyLarge" style={[styles.exerciseName, { color: theme.colors.onSurface }]}>{(exercise.unit || 'reps').toLowerCase()} {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}</Text></View>;
-                })}
-                <Text variant="bodyMedium" style={{ textAlign: 'center', color: theme.colors.onSurfaceVariant, marginTop: spacing.lg }}>Next: {nextEmomInterval?.type === 'rest' ? 'Rest' : nextEmomInterval?.exercises[0] ? `${nextEmomInterval.exercises[0].repsPerRound} ${nextEmomInterval.exercises[0].name}` : '—'}</Text>
+                ) : exercisesInRound.map(({ exercise, amount }) => (
+                  <View key={exercise.position} style={[styles.exerciseRow, { borderBottomColor: theme.colors.outline }]}>
+                    <View style={styles.amountContainer}><Text variant="titleLarge" style={[styles.amount, { color: theme.colors.primary }]}>{formatAmount(exercise.measurement, amount)}</Text></View>
+                    <Text variant="bodyLarge" style={styles.exerciseName}>
+                      {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
+                    </Text>
+                  </View>
+                ))}
+                <Text variant="bodyMedium" style={{ textAlign: 'center', color: theme.colors.onSurfaceVariant, marginTop: spacing.lg }}>
+                  {nextEmomInterval?.type === 'rest' ? 'Next · Rest' : nextEmomExercise
+                    ? `Next · ${formatExercisePrescription(nextEmomExercise, nextEmomExercise.amountPerRound ?? 0)}`
+                    : 'Final interval'}
+                </Text>
               </>
-            ) : activeWorkout.ladderType === 'chipper' ? (
+            ) : activeWorkout.ladderType === 'chipper' && !buyExercise ? (
               <>
                 <Animated.View style={{ transform: [{ scale: roundNumberScale }] }}>
                   <Text variant="titleMedium" style={styles.cardTitle}>
@@ -497,18 +536,18 @@ const ActiveWorkoutScreen: React.FC = () => {
                         isCompleted && styles.completedExerciseRow
                       ]}
                     >
-                      <View style={styles.repsContainer}>
+                      <View style={styles.amountContainer}>
                         {isCompleted ? (
                           <Text variant="titleLarge" style={[styles.checkmark, { color: theme.colors.primary }]}>
                             ✓
                           </Text>
                         ) : (
                           <Text variant="titleLarge" style={[
-                            styles.repsNumber,
+                            styles.amount,
                             { color: theme.colors.primary },
                             isCurrent && { fontWeight: 'bold' }
                           ]}>
-                            {exercise.fixedReps}
+                            {formatAmount(exercise.measurement, exercise.fixedAmount ?? 0)}
                           </Text>
                         )}
                       </View>
@@ -518,7 +557,7 @@ const ActiveWorkoutScreen: React.FC = () => {
                         isCurrent && { fontWeight: 'bold' },
                         isCompleted && { textDecorationLine: 'line-through', opacity: 0.6 }
                       ]}>
-                        {(exercise.unit || '').toLowerCase()} {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
+                        {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
                       </Text>
                     </View>
                   );
@@ -537,11 +576,7 @@ const ActiveWorkoutScreen: React.FC = () => {
                       : `Round ${currentRound} of ${totalRounds}`}
                   </Text>
                 </Animated.View>
-                {exercisesInRound.map((item) => {
-                  // Handle buy-in/out exercises (plain Exercise) vs regular exercises ({exercise, reps})
-                  const exercise = 'exercise' in item ? item.exercise : item;
-                  const reps = 'reps' in item ? item.reps : (isInBuyIn || isInBuyOut ? (exercise.repsPerRound || '') : 0);
-                  
+                {exercisesInRound.map(({ exercise, amount }) => {
                   const isNewExercise = activeWorkout.ladderType === 'christmas' && exercise.position === currentRound;
                   return (
                     <View 
@@ -560,13 +595,13 @@ const ActiveWorkoutScreen: React.FC = () => {
                         ]
                       ]}
                     >
-                      <View style={styles.repsContainer}>
+                      <View style={styles.amountContainer}>
                         <Text variant="titleLarge" style={[
-                          styles.repsNumber,
+                          styles.amount,
                           { color: theme.colors.primary },
                           isNewExercise && { fontWeight: 'bold' }
                         ]}>
-                          {reps}
+                          {formatAmount(exercise.measurement, amount)}
                         </Text>
                       </View>
                       <Text variant="bodyLarge" style={[
@@ -574,7 +609,7 @@ const ActiveWorkoutScreen: React.FC = () => {
                         { color: theme.colors.onSurface },
                         isNewExercise && { fontWeight: 'bold' }
                       ]}>
-                        {(exercise.unit || '').toLowerCase()} {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
+                        {exercise.name}{formatLoad(exercise.load) ? ` · ${formatLoad(exercise.load)}` : ''}
                       </Text>
                     </View>
                   );
@@ -837,12 +872,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     marginVertical: 2,
   },
-  repsContainer: {
-    width: 70,
-    alignItems: 'center',
+  amountContainer: {
+    flexShrink: 1,
+    minWidth: 48,
+    maxWidth: '60%',
     marginRight: spacing.sm,
   },
-  repsNumber: {
+  amount: {
+    flexShrink: 1,
     fontWeight: 'bold',
   },
   checkmark: {

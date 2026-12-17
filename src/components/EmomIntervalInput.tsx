@@ -3,7 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { Button, Card, IconButton, Text, useTheme } from 'react-native-paper';
 import { EmomInterval, Exercise } from '../types';
 import { spacing } from '../constants/theme';
-import FixedRepsExerciseInput from './FixedRepsExerciseInput';
+import ExerciseInput from './ExerciseInput';
 
 interface Props {
   interval: EmomInterval;
@@ -29,13 +29,11 @@ const EmomIntervalInput: React.FC<Props> = ({ interval, onChangeExercise, onDele
           <IconButton icon="arrow-down" disabled={!canMoveDown} onPress={onMoveDown} accessibilityLabel="Move interval down" />
           <IconButton icon="content-copy" onPress={onDuplicate} accessibilityLabel="Duplicate interval" />
         </View>
-        <FixedRepsExerciseInput
+        <ExerciseInput
           exercise={exercise}
           onChange={onChangeExercise}
-          onDelete={onDelete}
-          canDelete={canDelete}
-          repsProperty="repsPerRound"
-          repsLabel="Amount"
+          onDelete={canDelete ? onDelete : undefined}
+          mode="emom"
         />
       </View>
     );

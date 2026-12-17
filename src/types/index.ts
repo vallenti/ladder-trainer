@@ -21,6 +21,14 @@ export interface ApiResponse<T> {
 
 export type LadderType = 'christmas' | 'ascending' | 'descending' | 'pyramid' | 'reversepyramid' | 'flexible' | 'chipper' | 'amrap' | 'forreps' | 'emom';
 export type WeightUnit = 'kg' | 'lb';
+export type DistanceUnit = 'm' | 'km';
+
+export type ExerciseMeasurement =
+  | { type: 'reps' }
+  | { type: 'distance'; displayUnit: DistanceUnit }
+  | { type: 'calories' }
+  | { type: 'seconds' }
+  | { type: 'custom'; unit: string };
 
 export interface ExerciseLoad {
   /** Canonical storage value. Keep this in kg to make conversions deterministic. */
@@ -30,19 +38,18 @@ export interface ExerciseLoad {
 
 export interface Exercise {
   position: number; // 1-12
-  unit: string; // "reps", "calories", "meters"
   name: string; // "Wall Walk", "Row"
+  measurement: ExerciseMeasurement;
   load?: ExerciseLoad;
-  // Flexible ladder per-exercise settings
+  /** Amounts and increments use whole meters for distance, regardless of display unit. */
+  fixedAmount?: number;
+  startingAmount?: number;
+  amountPerRound?: number;
+  partialAmount?: number;
   direction?: 'ascending' | 'descending' | 'constant';
-  startingReps?: number;
   stepSize?: number;
-  // Chipper ladder per-exercise fixed count
-  fixedReps?: number;
-  // AMRAP partial round completion
-  partialReps?: number;
-  // ForReps per-exercise reps (each round uses this value)
-  repsPerRound?: number;
+  /** For ladders with one shared progression. The base is amountPerRound. */
+  distanceMode?: 'fixed' | 'ladder';
 }
 
 export interface EmomInterval {
@@ -82,6 +89,7 @@ export interface Round {
   startTime: Date;
   endTime?: Date;
   duration: number; // seconds
+  kind?: 'main' | 'buy-in' | 'buy-out' | 'partial';
 }
 
 export type WorkoutStatus = 'incomplete' | 'completed';
@@ -105,6 +113,7 @@ export interface Workout {
   buyInOutRestSeconds?: number; // snapshot from template
   buyInCompleted?: boolean; // Track if buy-in is completed
   buyOutCompleted?: boolean; // Track if buy-out is completed
+  amrapTimeCapReached?: boolean; // Retains the buy-out phase across pause and restore
   startTime: Date;
   endTime?: Date;
   status: WorkoutStatus;

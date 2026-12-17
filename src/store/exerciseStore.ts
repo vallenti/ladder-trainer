@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { ExerciseMeasurement } from '../types';
+import { isMeasurement, legacyMeasurement } from '../utils/measurement';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { 
   ExerciseCatalogItem, 
@@ -7,12 +9,17 @@ import {
   EXERCISES_INITIALIZED_KEY 
 } from '../constants/defaultExercises';
 
+function isCatalogRecord(value: unknown): value is ExerciseCatalogItem & { suggestedUnit?: unknown } {
+  return typeof value === "object" && value !== null && "id" in value && typeof value.id === "string"
+    && "name" in value && typeof value.name === "string";
+}
+
 interface ExerciseStore {
   exercises: ExerciseCatalogItem[];
   isLoading: boolean;
   loadExercises: () => Promise<void>;
-  addExercise: (name: string, unit?: string, supportsLoad?: boolean) => Promise<ExerciseCatalogItem>;
-  addExerciseIfNotExists: (name: string, unit?: string, supportsLoad?: boolean) => Promise<ExerciseCatalogItem | null>;
+  addExercise: (name: string, measurement?: ExerciseMeasurement, supportsLoad?: boolean) => Promise<ExerciseCatalogItem>;
+  addExerciseIfNotExists: (name: string, measurement?: ExerciseMeasurement, supportsLoad?: boolean) => Promise<ExerciseCatalogItem | null>;
   updateExercise: (id: string, updates: Partial<ExerciseCatalogItem>) => Promise<void>;
   deleteExercise: (id: string) => Promise<void>;
   restoreDefaults: () => Promise<void>;
@@ -86,11 +93,13 @@ export const useExerciseStore = create<ExerciseStore>((set, get) => ({
       // Load existing exercises
       const stored = await AsyncStorage.getItem(EXERCISE_CATALOG_KEY);
       if (stored) {
-        const exercises: ExerciseCatalogItem[] = JSON.parse(stored).map((exercise: ExerciseCatalogItem) => ({
+        const records: unknown = JSON.parse(stored);
+        if (!Array.isArray(records)) throw new Error("Invalid exercise catalog");
+        const exercises = records.filter(isCatalogRecord).map(({ suggestedUnit, ...exercise }) => ({
           ...exercise,
+          measurement: isMeasurement(exercise.measurement) ? exercise.measurement : legacyMeasurement(suggestedUnit),
           supportsLoad: exercise.supportsLoad ?? false,
         }));
-        await AsyncStorage.setItem(EXERCISE_CATALOG_KEY, JSON.stringify(exercises));
         set({ exercises, isLoading: false });
       } else {
         // Fallback: initialize with defaults if storage is empty
@@ -104,7 +113,7 @@ export const useExerciseStore = create<ExerciseStore>((set, get) => ({
     }
   },
 
-  addExercise: async (name: string, unit?: string, supportsLoad = false) => {
+  addExercise: async (name: string, measurement?: ExerciseMeasurement, supportsLoad = false) => {
     const trimmedName = name.trim();
     if (!trimmedName) {
       throw new Error('Exercise name cannot be empty');
@@ -122,7 +131,7 @@ export const useExerciseStore = create<ExerciseStore>((set, get) => ({
     const newExercise: ExerciseCatalogItem = {
       id: `custom_${Date.now()}`,
       name: trimmedName,
-      suggestedUnit: unit,
+      measurement,
       supportsLoad,
       isCustom: true,
     };
@@ -134,7 +143,7 @@ export const useExerciseStore = create<ExerciseStore>((set, get) => ({
     return newExercise;
   },
 
-  addExerciseIfNotExists: async (name: string, unit?: string, supportsLoad = false) => {
+  addExerciseIfNotExists: async (name: string, measurement?: ExerciseMeasurement, supportsLoad = false) => {
     const trimmedName = name.trim();
     if (!trimmedName) {
       return null;
@@ -150,7 +159,7 @@ export const useExerciseStore = create<ExerciseStore>((set, get) => ({
     }
 
     // Add new custom exercise
-    return await get().addExercise(trimmedName, unit, supportsLoad);
+    return await get().addExercise(trimmedName, measurement, supportsLoad);
   },
 
   updateExercise: async (id: string, updates: Partial<ExerciseCatalogItem>) => {
@@ -181,7 +190,7 @@ export const useExerciseStore = create<ExerciseStore>((set, get) => ({
   searchExercises: (query: string) => {
     if (!query.trim()) {
       // No query: return all sorted alphabetically
-      return get().exercises.sort((a, b) => a.name.localeCompare(b.name));
+      return [...get().exercises].sort((a, b) => a.name.localeCompare(b.name));
     }
 
     // Filter with fuzzy matching

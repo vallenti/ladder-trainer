@@ -56,11 +56,11 @@ Template selected
   -> WorkoutComplete
 ```
 
-AMRAP completion is time-cap-driven and can request partial-round rep input. Other types complete at `maxRounds`. Chipper makes one exercise a round. Buy-in/out segments are currently appended to the same `rounds` array as main rounds, which is an architectural ambiguity consumers must handle.
+AMRAP completion is time-cap-driven and can request partial-round amount input. Other types complete at `maxRounds`. Chipper makes one exercise a round. Round kinds distinguish main, partial, buy-in and buy-out segments in `rounds`.
 
 ## Strategy boundary
 
-`getLadderStrategy(type, stepSize, maxRounds, startingReps)` returns one of eight implementations. `getExercisesForRound()` is the execution source of truth. `calculateTotalReps()` drives results/share totals. Any change must keep those two methods consistent and update manual preview logic in `WorkoutDetailsScreen`.
+`getLadderStrategy(type, stepSize, maxRounds, startingReps)` returns a strategy for each supported workout type. `getExercisesForRound()` is the execution source of truth. `calculateTotalAmount()` drives results/share totals. Details use the same strategy for preview, and `workoutAmounts.ts` supplies shared result and formatting logic.
 
 | Type | Per-round behavior | Termination/config |
 |---|---|---|
@@ -71,7 +71,7 @@ AMRAP completion is time-cap-driven and can request partial-round rep input. Oth
 | `flexible` | all exercises; independent direction/start/step | configured rounds |
 | `chipper` | exercise whose position equals round | exercise count |
 | `amrap` | all exercises; independent fixed/increasing reps | time cap; sentinel 999 |
-| `forreps` | all exercises; fixed `repsPerRound` | configured rounds |
+| `forreps` | all exercises; fixed `amountPerRound` | configured rounds |
 | `emom` | one fixed work prescription or rest per interval; repeating sequence | shared interval duration and complete cycles |
 
 ## Change-impact rules
@@ -88,6 +88,6 @@ AMRAP completion is time-cap-driven and can request partial-round rep input. Oth
 ## Architectural boundaries versus current exceptions
 
 - Prefer store-owned persistence. Current direct AsyncStorage usage inside active, exercise, and theme stores is established architecture, not a screen-level precedent.
-- Prefer strategy-owned rules. Details previews currently duplicate formulas and must be updated with strategy changes.
+- Prefer strategy-owned rules. Details, active execution and results use the same strategy.
 - Prefer exact route typing. Existing `any` refs/casts are debt, not a convention.
 - There is no repository, dependency-injection, error-boundary, validation-schema, or telemetry layer.

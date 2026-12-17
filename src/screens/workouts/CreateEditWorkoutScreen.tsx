@@ -1,21 +1,19 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { type ViewInstance, type ScrollViewInstance, View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Keyboard, Animated, StatusBar } from 'react-native';
+import { type ScrollViewInstance, View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Keyboard, Animated, StatusBar } from 'react-native';
 import { TextInput, Button, Text, Appbar, Divider, Checkbox, useTheme, Card, Chip, IconButton } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { useExerciseStore } from '../../store/exerciseStore';
 import ExerciseInput from '../../components/ExerciseInput';
-import FlexibleExerciseInput from '../../components/FlexibleExerciseInput';
-import FixedRepsExerciseInput from '../../components/FixedRepsExerciseInput';
-import AMRAPExerciseInput from '../../components/AMRAPExerciseInput';
 import NumberStepper from '../../components/NumberStepper';
-import AutocompleteExerciseInput from '../../components/AutocompleteExerciseInput';
-import LoadInput from '../../components/LoadInput';
 import EmomIntervalInput from '../../components/EmomIntervalInput';
 import { EmomInterval, Exercise, LadderType } from '../../types';
 import { spacing } from '../../constants/theme';
-import { getLadderStrategy } from '../../utils/ladderStrategies';
+import { getLadderStrategy, getWorkoutStrategy } from '../../utils/ladderStrategies';
+import { formatAmount, hasMeasurementUnit, REP_MEASUREMENT } from '../../utils/measurement';
+import { formatExercisePrescription } from '../../utils/workoutAmounts';
+import { usesSharedLadder } from '../../utils/measurementMigration';
 import { getLadderDefaults } from '../../constants/ladderDefaults';
 import { formatDuration, formatEmomLabel, getEmomTotalDuration, getEmomTotalIntervals } from '../../utils/emom';
 
@@ -24,6 +22,17 @@ type RouteParams = {
     workoutId?: string;
   };
 };
+
+function blankExercise(position: number, mode: LadderType | 'buy-in-out'): Exercise {
+  const exercise: Exercise = { position, measurement: REP_MEASUREMENT, name: '' };
+  if (mode === 'flexible') return { ...exercise, direction: 'ascending', startingAmount: 1, stepSize: 1 };
+  if (mode === 'amrap') return { ...exercise, direction: 'constant', startingAmount: 1, stepSize: 0 };
+  if (mode === 'forreps' || mode === 'emom') return { ...exercise, amountPerRound: 1 };
+  return exercise;
+}
+
+const positiveAmount = (value: number | undefined): boolean =>
+  value !== undefined && Number.isSafeInteger(value) && value > 0;
 
 const CreateEditWorkoutScreen: React.FC = () => {
   const theme = useTheme();
@@ -58,7 +67,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
     id: `emom-${Date.now()}`,
     position: 1,
     type: 'work',
-    exercises: [{ position: 1, unit: '', name: '', repsPerRound: 1 }],
+    exercises: [blankExercise(1, 'emom')],
   }]);
   
   const [name, setName] = useState(existingWorkout?.name || '');
@@ -68,46 +77,29 @@ const CreateEditWorkoutScreen: React.FC = () => {
     existingWorkout?.restPeriodSeconds?.toString() || '60'
   );
   const [exercises, setExercises] = useState<Exercise[]>(
-    existingWorkout?.exercises || [{ 
-      position: 1, 
-      unit: '', 
-      name: '',
-      ...(ladderType === 'flexible' ? {
-        direction: 'ascending' as const,
-        startingReps: 1,
-        stepSize: 1
-      } : ladderType === 'chipper' ? {
-        fixedReps: 0
-      } : ladderType === 'forreps' ? {
-        repsPerRound: 1
-      } : {})
-    }]
+    existingWorkout?.exercises || [blankExercise(1, ladderType)]
   );
+  const exerciseKeys = useRef(exercises.map((_, index) => index));
+  const nextExerciseKey = useRef(exercises.length);
   const [errors, setErrors] = useState<string[]>([]);
 
   // Buy In/Out state
   const [hasBuyInOut, setHasBuyInOut] = useState(existingWorkout?.hasBuyInOut || false);
   const [buyInOutExercise, setBuyInOutExercise] = useState<Exercise>(
-    existingWorkout?.buyInOutExercise || {
-      position: 0,
-      unit: '',
-      name: '',
-      repsPerRound: undefined,
-    }
+    existingWorkout?.buyInOutExercise || blankExercise(0, 'buy-in-out')
   );
+  const canUseBuyInOut = ladderType === 'amrap' || ladderType === 'chipper' || ladderType === 'forreps'
+    || (ladderType !== 'emom' && Boolean(existingWorkout?.hasBuyInOut));
   const [hasBuyInOutRest, setHasBuyInOutRest] = useState((existingWorkout?.buyInOutRestSeconds || 0) > 0);
   const [buyInOutRestPeriod, setBuyInOutRestPeriod] = useState(
     existingWorkout?.buyInOutRestSeconds?.toString() || '60'
   );
-  const [showBuyInOutUnitInput, setShowBuyInOutUnitInput] = useState(false);
   const [isNearBottom, setIsNearBottom] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 
   // Track previous ladder type to detect changes
   const previousLadderTypeRef = useRef<LadderType | null>(null);
   
-  // Buy In/Out card ref for scrolling
-  const buyInOutCardRef = useRef<ViewInstance>(null);
   
   // Animation value for step transition
   const slideAnim = useRef(new Animated.Value(0)).current;
@@ -131,47 +123,22 @@ const CreateEditWorkoutScreen: React.FC = () => {
   useEffect(() => {
     if (!isEditing && ladderType && previousLadderTypeRef.current && previousLadderTypeRef.current !== ladderType && currentStep === 1) {
       // Reset exercises to a fresh single exercise with correct fields for the new ladder type
-      const newExercise: Exercise = {
-        position: 1,
-        unit: '',
-        name: '',
-        ...(ladderType === 'flexible' && {
-          direction: 'ascending' as const,
-          startingReps: 1,
-          stepSize: 1,
-        }),
-        ...(ladderType === 'chipper' && {
-          fixedReps: 0,
-        }),
-        ...(ladderType === 'amrap' && {
-          startingReps: 1,
-          stepSize: 0,
-        }),
-        ...(ladderType === 'forreps' && {
-          repsPerRound: 1,
-        }),
-        ...(ladderType === 'emom' && { repsPerRound: 1 }),
-      };
-      setExercises([newExercise]);
+      exerciseKeys.current = [++nextExerciseKey.current];
+      setExercises([blankExercise(1, ladderType)]);
       
       // Reset workout name
       setName('');
       
       // Reset buy in/out as well
       setHasBuyInOut(false);
-      setBuyInOutExercise({
-        position: 0,
-        unit: '',
-        name: '',
-        repsPerRound: undefined,
-      });
+      setBuyInOutExercise(blankExercise(0, 'buy-in-out'));
       setHasBuyInOutRest(false);
       setBuyInOutRestPeriod('60');
       
       // Reset rest period
       setHasRest(false);
       setRestPeriod('60');
-      setEmomIntervals([{ id: `emom-${Date.now()}`, position: 1, type: 'work', exercises: [{ position: 1, unit: '', name: '', repsPerRound: 1 }] }]);
+      setEmomIntervals([{ id: `emom-${Date.now()}`, position: 1, type: 'work', exercises: [blankExercise(1, 'emom')] }]);
       setEmomCycles(1);
     }
     previousLadderTypeRef.current = ladderType;
@@ -212,54 +179,6 @@ const CreateEditWorkoutScreen: React.FC = () => {
     }
   }, [currentStep]);
 
-  // When switching ladder types, update exercises to have correct fields
-  useEffect(() => {
-    if (!ladderType) return; // Skip if no ladder type selected yet
-    
-    setExercises(prevExercises => 
-      prevExercises.map(ex => {
-        if (ladderType === 'flexible') {
-          // Add flexible ladder fields if not present
-          const { fixedReps, ...rest } = ex;
-          return {
-            ...rest,
-            direction: ex.direction || 'ascending',
-            startingReps: ex.startingReps || 1,
-            stepSize: ex.stepSize || 1
-          };
-        } else if (ladderType === 'chipper') {
-          // Add chipper fields if not present
-          const { direction, startingReps: exStartingReps, stepSize: exStepSize, ...rest } = ex;
-          return {
-            ...rest,
-            fixedReps: ex.fixedReps || 0
-          };
-        } else if (ladderType === 'amrap') {
-          // Add AMRAP fields if not present
-          const { fixedReps, repsPerRound, ...rest } = ex;
-          return {
-            ...rest,
-            startingReps: ex.startingReps || 1,
-            stepSize: ex.stepSize || 0
-          };
-        } else if (ladderType === 'forreps') {
-          // Match the rep stepper's displayed default for unset or zero counts.
-          const { direction, startingReps: exStartingReps, stepSize: exStepSize, fixedReps, ...rest } = ex;
-          return {
-            ...rest,
-            repsPerRound: ex.repsPerRound || 1
-          };
-        } else if (ladderType === 'emom') {
-          const { direction, startingReps: exStartingReps, stepSize: exStepSize, fixedReps, ...rest } = ex;
-          return { ...rest, repsPerRound: ex.repsPerRound || 1 };
-        } else {
-          // Remove flexible, chipper, AMRAP, and forreps ladder fields for other types
-          const { direction, startingReps: exStartingReps, stepSize: exStepSize, fixedReps, repsPerRound, ...rest } = ex;
-          return rest as Exercise;
-        }
-      })
-    );
-  }, [ladderType]);
 
   useEffect(() => {
     if (ladderType !== 'emom') return;
@@ -281,7 +200,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
       id: `emom-${Date.now()}-${emomIntervals.length}`,
       position: emomIntervals.length + 1,
       type,
-      exercises: type === 'work' ? [{ position: 1, unit: '', name: '', repsPerRound: 1 }] : [],
+      exercises: type === 'work' ? [blankExercise(1, 'emom')] : [],
     };
     setEmomIntervals(reindexEmomIntervals([...emomIntervals, next]));
   };
@@ -318,27 +237,8 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
   const handleAddExercise = () => {
     if (exercises.length < 12) {
-      const newExercise: Exercise = {
-        position: exercises.length + 1,
-        unit: '',
-        name: '',
-        ...(ladderType === 'flexible' && {
-          direction: 'ascending',
-          startingReps: 1,
-          stepSize: 1,
-        }),
-        ...(ladderType === 'chipper' && {
-          fixedReps: 0,
-        }),
-        ...(ladderType === 'amrap' && {
-          startingReps: 1,
-          stepSize: 0,
-        }),
-        ...(ladderType === 'forreps' && {
-          repsPerRound: 1,
-        }),
-      };
-      setExercises([...exercises, newExercise]);
+      exerciseKeys.current.push(++nextExerciseKey.current);
+      setExercises([...exercises, blankExercise(exercises.length + 1, ladderType)]);
       
       // Scroll to bottom to show the new exercise
       setTimeout(() => {
@@ -348,6 +248,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
   };
 
   const handleDeleteExercise = (index: number) => {
+    exerciseKeys.current.splice(index, 1);
     const newExercises = exercises.filter((_, i) => i !== index);
     // Re-assign positions
     const reindexed = newExercises.map((ex, i) => ({
@@ -363,19 +264,6 @@ const CreateEditWorkoutScreen: React.FC = () => {
     setExercises(newExercises);
   };
 
-  const handleBuyInOutExerciseNameFocus = () => {
-    if (scrollViewRef?.current && buyInOutCardRef.current) {
-      setTimeout(() => {
-        buyInOutCardRef.current?.measureLayout(
-          scrollViewRef.current as any,
-          (x, y) => {
-            scrollViewRef.current?.scrollTo({ y: Math.max(0, y - 64), animated: true });
-          },
-          () => {}
-        );
-      }, 150);
-    }
-  };
 
   const validate = (): boolean => {
     const newErrors: string[] = [];
@@ -401,8 +289,8 @@ const CreateEditWorkoutScreen: React.FC = () => {
       }
     }
 
-    const rounds = parseInt(maxRounds, 10);
-    if (ladderType !== 'amrap' && ladderType !== 'emom' && (isNaN(rounds) || rounds <= 0)) {
+    const rounds = Number(maxRounds);
+    if (ladderType !== 'amrap' && ladderType !== 'emom' && ladderType !== 'chipper' && !positiveAmount(rounds)) {
       newErrors.push('Max rounds must be a positive number');
     }
 
@@ -411,15 +299,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
       if (totalCap <= 0) {
         newErrors.push('Time cap must be greater than 0');
       }
-      // Validate that each exercise has startingReps and stepSize
-      exercises.forEach((ex, index) => {
-        if (!ex.startingReps || ex.startingReps <= 0) {
-          newErrors.push(`Exercise ${index + 1}: Starting reps must be a positive number`);
-        }
-        if (ex.stepSize === undefined || ex.stepSize < 0) {
-          newErrors.push(`Exercise ${index + 1}: Step size must be 0 or greater`);
-        }
-      });
+
     }
 
     if (ladderType === 'christmas') {
@@ -432,59 +312,46 @@ const CreateEditWorkoutScreen: React.FC = () => {
     }
 
     if (ladderType === 'ascending' || ladderType === 'descending' || ladderType === 'pyramid' || ladderType === 'reversepyramid') {
-      const step = parseInt(stepSize, 10);
-      if (isNaN(step) || step <= 0) {
-        newErrors.push('Step size must be a positive number');
+      const step = Number(stepSize);
+      if (!positiveAmount(step)) {
+        newErrors.push('Step size must be a positive whole number');
+      }
+      const start = Number(startingReps);
+      if ((ladderType === 'ascending' || ladderType === 'descending') && !positiveAmount(start)) {
+        newErrors.push('Enter a positive starting ladder count');
+      }
+      if (ladderType === 'descending' && start - (rounds - 1) * step <= 0
+        && exercises.some(exercise => exercise.measurement.type !== 'distance' || exercise.distanceMode === 'ladder')) {
+        newErrors.push('The ladder count must stay positive through the last round');
+      }
+      const peak = ladderType === 'ascending' ? start + (rounds - 1) * step
+        : ladderType === 'descending' ? start : Math.ceil(rounds / 2) * step;
+      if (exercises.some(exercise => exercise.measurement.type === 'distance' && exercise.distanceMode === 'ladder'
+        && !Number.isSafeInteger((exercise.amountPerRound ?? 0) * peak * rounds))) {
+        newErrors.push('Reduce the ladder count, distance or number of rounds');
       }
     }
 
-    if (ladderType === 'flexible') {
-      // Validate that each exercise has direction, startingReps, and stepSize (except fixed)
-      exercises.forEach((ex, index) => {
-        if (!ex.direction) {
-          newErrors.push(`Exercise ${index + 1}: Direction is required`);
-        }
-        if (!ex.startingReps || ex.startingReps <= 0) {
-          newErrors.push(`Exercise ${index + 1}: ${ex.direction === 'constant' ? 'Fixed value' : 'Starting reps'} must be a positive number`);
-        }
-        
-        // Step size only required for ascending/descending
-        if (ex.direction !== 'constant' && (!ex.stepSize || ex.stepSize <= 0)) {
-          newErrors.push(`Exercise ${index + 1}: Step size must be a positive number`);
-        }
-        
-        // Validate that exercise configuration results in exactly maxRounds rounds
-        // Fixed exercises are always valid for any number of rounds
-        if (ex.direction !== 'constant') {
-          const startReps = ex.startingReps || 1;
-          const step = ex.stepSize || 1;
-          const calculatedRounds = ex.direction === 'ascending' 
-            ? Math.floor((rounds - startReps) / step) + 1
-            : Math.floor(startReps / step);
-          
-          if (calculatedRounds < rounds) {
-            newErrors.push(`Exercise ${index + 1}: Configuration results in only ${calculatedRounds} rounds, but ${rounds} rounds are required`);
-          }
-        }
-      });
-    }
-
-    if (ladderType === 'chipper') {
-      // Validate that each exercise has fixedReps
-      exercises.forEach((ex, index) => {
-        if (!ex.fixedReps || ex.fixedReps <= 0) {
-          newErrors.push(`Exercise ${index + 1}: Count must be a positive number`);
-        }
-      });
-    }
-
-    if (ladderType === 'forreps') {
-      // Validate that each exercise has repsPerRound
-      exercises.forEach((ex, index) => {
-        if (!ex.repsPerRound || ex.repsPerRound <= 0) {
-          newErrors.push(`Exercise ${index + 1}: Reps per round must be a positive number`);
-        }
-      });
+    for (const [index, exercise] of exercises.entries()) {
+      if (ladderType === 'emom') break;
+      const label = `Exercise ${index + 1}`;
+      const distance = exercise.measurement.type === 'distance';
+      if (!hasMeasurementUnit(exercise.measurement)) newErrors.push(`${label}: Enter a custom unit`);
+      const amount = ladderType === 'chipper' ? exercise.fixedAmount
+        : ladderType === 'amrap' || ladderType === 'flexible' ? exercise.startingAmount
+        : exercise.amountPerRound;
+      if ((!usesSharedLadder(ladderType) || distance) && !positiveAmount(amount)) {
+        newErrors.push(`${label}: Enter a valid ${distance ? 'distance' : 'amount'}`);
+      }
+      const varying = (ladderType === 'amrap' || ladderType === 'flexible')
+        && (exercise.direction ?? (ladderType === 'amrap' && !exercise.stepSize ? 'constant' : 'ascending')) !== 'constant';
+      if (varying && !positiveAmount(exercise.stepSize)) {
+        newErrors.push(`${label}: Enter a positive change per round`);
+      }
+      if (ladderType === 'flexible' && exercise.direction === 'descending'
+        && (exercise.startingAmount ?? 0) - (rounds - 1) * (exercise.stepSize ?? 0) <= 0) {
+        newErrors.push(`${label}: The amount must stay positive through the last round`);
+      }
     }
 
     if (ladderType === 'emom') {
@@ -498,8 +365,9 @@ const CreateEditWorkoutScreen: React.FC = () => {
         if (interval.type === 'work') {
           if (interval.exercises.length !== 1) newErrors.push(`Interval ${index + 1}: exactly one exercise is required`);
           const exercise = interval.exercises[0];
+          if (exercise && !hasMeasurementUnit(exercise.measurement)) newErrors.push(`Interval ${index + 1}: Enter a custom unit`);
           if (!exercise?.name.trim()) newErrors.push(`Interval ${index + 1}: Exercise name is required`);
-          if (!exercise?.repsPerRound || exercise.repsPerRound <= 0) newErrors.push(`Interval ${index + 1}: Amount must be positive`);
+          if (!positiveAmount(exercise?.amountPerRound)) newErrors.push(`Interval ${index + 1}: Amount must be positive`);
         } else if (interval.exercises.length !== 0) {
           newErrors.push(`Interval ${index + 1}: Rest cannot contain exercises`);
         }
@@ -507,9 +375,12 @@ const CreateEditWorkoutScreen: React.FC = () => {
     }
 
     // Buy In/Out validation
-    if (hasBuyInOut && (ladderType === 'amrap' || ladderType === 'chipper' || ladderType === 'forreps')) {
+    if (hasBuyInOut && canUseBuyInOut) {
       if (!buyInOutExercise.name.trim()) {
         newErrors.push('Buy In/Out: Exercise name is required');
+      }
+      if (!hasMeasurementUnit(buyInOutExercise.measurement) || !positiveAmount(buyInOutExercise.amountPerRound)) {
+        newErrors.push('Buy In/Out: Enter a valid amount and unit');
       }
       if (buyInOutExercise.name.length > 100) {
         newErrors.push('Buy In/Out: Exercise name must be 100 characters or less');
@@ -536,15 +407,15 @@ const CreateEditWorkoutScreen: React.FC = () => {
     }
 
     // Auto-catalog custom exercises
-    for (const exercise of exercises) {
+    for (const exercise of ladderType === 'emom' ? emomIntervals.flatMap(interval => interval.exercises) : exercises) {
       if (exercise.name.trim()) {
-        await addExerciseIfNotExists(exercise.name, exercise.unit, Boolean(exercise.load));
+        await addExerciseIfNotExists(exercise.name, exercise.measurement, Boolean(exercise.load));
       }
     }
 
     // Auto-catalog buy-in/out exercise if applicable
-    if (hasBuyInOut && buyInOutExercise.name.trim()) {
-      await addExerciseIfNotExists(buyInOutExercise.name, buyInOutExercise.unit, Boolean(buyInOutExercise.load));
+    if (hasBuyInOut && canUseBuyInOut && buyInOutExercise.name.trim()) {
+      await addExerciseIfNotExists(buyInOutExercise.name, buyInOutExercise.measurement, Boolean(buyInOutExercise.load));
     }
 
     // For chipper, maxRounds equals number of exercises; for AMRAP, set high number
@@ -554,7 +425,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
     const totalTimeCap = timeCapMinutes * 60 + timeCapSeconds;
 
     // Determine if buy-in/out should be included (only for amrap, chipper, forreps)
-    const shouldIncludeBuyInOut = hasBuyInOut && (ladderType === 'amrap' || ladderType === 'chipper' || ladderType === 'forreps');
+    const shouldIncludeBuyInOut = hasBuyInOut && canUseBuyInOut;
 
     const workoutData = {
       name: name.trim(),
@@ -562,8 +433,8 @@ const CreateEditWorkoutScreen: React.FC = () => {
       restPeriodSeconds: ladderType === 'emom' ? 0 : hasRest ? parseInt(restPeriod, 10) : 0,
       ladderType,
       maxRounds: finalMaxRounds,
-      stepSize: (ladderType === 'ascending' || ladderType === 'descending' || ladderType === 'pyramid' || ladderType === 'reversepyramid') ? parseInt(stepSize, 10) : undefined,
-      startingReps: (ladderType === 'ascending' || ladderType === 'descending') ? parseInt(startingReps, 10) : undefined,
+      stepSize: (ladderType === 'ascending' || ladderType === 'descending' || ladderType === 'pyramid' || ladderType === 'reversepyramid') ? Number(stepSize) : undefined,
+      startingReps: (ladderType === 'ascending' || ladderType === 'descending') ? Number(startingReps) : undefined,
       timeCap: ladderType === 'amrap' ? totalTimeCap : undefined,
       intervalSeconds: ladderType === 'emom' ? intervalSeconds : undefined,
       emomCycles: ladderType === 'emom' ? emomCycles : undefined,
@@ -640,69 +511,24 @@ const CreateEditWorkoutScreen: React.FC = () => {
     return currentStep === 1 ? 'Select Workout Type' : 'Configure Workout';
   };
 
-  const generateRepsPreview = (): string | string[] => {
-    if (!ladderType) return '';
-    
-    const rounds = parseInt(maxRounds, 10) || 0;
-    const step = parseInt(stepSize, 10) || 1;
-    const starting = parseInt(startingReps, 10) || 1;
-    
-    if (rounds <= 0 || rounds > 20) return '';
-    
-    const repsArray: number[] = [];
-    
-    switch (ladderType) {
-      case 'ascending':
-        for (let i = 0; i < rounds; i++) {
-          repsArray.push(starting + i * step);
-        }
-        break;
-      
-      case 'descending':
-        for (let i = 0; i < rounds; i++) {
-          repsArray.push(starting - i * step);
-        }
-        break;
-      
-      case 'pyramid':
-        const peak = Math.ceil(rounds / 2);
-        for (let i = 1; i <= rounds; i++) {
-          if (i <= peak) {
-            repsArray.push(i * step);
-          } else {
-            repsArray.push((rounds - i + 1) * step);
-          }
-        }
-        break;
+  const previewRounds = Number(maxRounds);
+  const previewStrategy = ladderType ? getWorkoutStrategy({
+    ladderType,
+    maxRounds: previewRounds || 1,
+    stepSize: Number(stepSize) || 1,
+    startingReps: Number(startingReps) || undefined,
+    emomIntervals,
+  }) : undefined;
 
-      case 'reversepyramid':
-        const reversePeak = Math.ceil(rounds / 2);
-        for (let i = 1; i <= rounds; i++) {
-          repsArray.push((reversePeak - Math.min(i - 1, rounds - i)) * step);
-        }
-        break;
-      
-      case 'christmas':
-        // Format: 1, 2-1, 3-2-1, 4-3-2-1, ...
-        const lines: string[] = [];
-        const maxLines = rounds > 4 ? 4 : rounds;
-        
-        for (let i = 1; i <= maxLines; i++) {
-          const roundReps = [];
-          for (let j = i; j >= 1; j--) {
-            roundReps.push(j);
-          }
-          lines.push(roundReps.join(' - '));
-        }
-        
-        if (rounds > 4) {
-          lines.push('...');
-        }
-        
-        return lines;
-    }
-    
-    return repsArray.join(' - ');
+  const generateLadderPreview = (): string | string[] => {
+    if (!previewStrategy || !usesSharedLadder(ladderType) || !positiveAmount(previewRounds)) return '';
+    const sample = Array.from({ length: ladderType === 'christmas' ? Math.min(previewRounds, 12) : 1 },
+      (_, index) => blankExercise(index + 1, ladderType));
+    const limit = Math.min(previewRounds, ladderType === 'christmas' ? 4 : 20);
+    const lines = Array.from({ length: limit }, (_, index) =>
+      previewStrategy.getExercisesForRound(index + 1, sample).map(item => item.amount).join(' - '));
+    if (previewRounds > limit) lines.push('...');
+    return ladderType === 'christmas' ? lines : lines.join(' - ');
   };
 
   return (
@@ -1288,12 +1114,11 @@ const CreateEditWorkoutScreen: React.FC = () => {
             {(ladderType === 'ascending' || ladderType === 'descending') && (
               <TextInput
                 mode="outlined"
-                label="Starting Reps"
+                label="Starting ladder count"
                 value={startingReps}
                 onChangeText={setStartingReps}
                 keyboardType="numeric"
                 style={styles.input}
-                right={<TextInput.Affix text="reps" />}
               />
             )}
 
@@ -1306,13 +1131,12 @@ const CreateEditWorkoutScreen: React.FC = () => {
                 onChangeText={setStepSize}
                 keyboardType="numeric"
                 style={styles.input}
-                right={<TextInput.Affix text="reps per round" />}
               />
             )}
 
-            {/* Reps Preview */}
+            {/* Ladder preview */}
             {(() => {
-              const preview = generateRepsPreview();
+              const preview = generateLadderPreview();
               return preview && (Array.isArray(preview) ? preview.length > 0 : preview) && (
                 <Card style={[styles.previewCard, { 
                   backgroundColor: theme.dark ? `${theme.colors.primary}25` : theme.colors.primaryContainer,
@@ -1402,65 +1226,33 @@ const CreateEditWorkoutScreen: React.FC = () => {
                   canMoveDown={index < emomIntervals.length - 1}
                 />
               ))
-            ) : ladderType === 'flexible' ? (
-              exercises.map((exercise, index) => (
-                <FlexibleExerciseInput
-                  key={index}
-                  exercise={exercise}
-                  onChange={(ex) => handleExerciseChange(index, ex)}
-                  onDelete={() => handleDeleteExercise(index)}
-                  canDelete={exercises.length > 1}
-                  exerciseNumber={index + 1}
-                  scrollViewRef={scrollViewRef}
-                />
-              ))
-            ) : ladderType === 'amrap' ? (
-              exercises.map((exercise, index) => (
-                <AMRAPExerciseInput
-                  key={index}
-                  exercise={exercise}
-                  onChange={(ex) => handleExerciseChange(index, ex)}
-                  onDelete={() => handleDeleteExercise(index)}
-                  canDelete={exercises.length > 1}
-                  exerciseNumber={index + 1}
-                  scrollViewRef={scrollViewRef}
-                />
-              ))
-            ) : ladderType === 'chipper' ? (
-              exercises.map((exercise, index) => (
-                <FixedRepsExerciseInput
-                  key={index}
-                  exercise={exercise}
-                  onChange={(ex) => handleExerciseChange(index, ex)}
-                  onDelete={() => handleDeleteExercise(index)}
-                  canDelete={exercises.length > 1}
-                  repsProperty="fixedReps"
-                  scrollViewRef={scrollViewRef}
-                />
-              ))
-            ) : ladderType === 'forreps' ? (
-              exercises.map((exercise, index) => (
-                <FixedRepsExerciseInput
-                  key={index}
-                  exercise={exercise}
-                  onChange={(ex) => handleExerciseChange(index, ex)}
-                  onDelete={() => handleDeleteExercise(index)}
-                  canDelete={exercises.length > 1}
-                  repsProperty="repsPerRound"
-                  scrollViewRef={scrollViewRef}
-                />
-              ))
             ) : (
               exercises.map((exercise, index) => (
                 <ExerciseInput
-                  key={index}
+                  key={`${ladderType}-${exerciseKeys.current[index]}`}
                   exercise={exercise}
+                  mode={ladderType}
                   onChange={(ex) => handleExerciseChange(index, ex)}
-                  onDelete={() => handleDeleteExercise(index)}
-                  canDelete={exercises.length > 1}
+                  onDelete={exercises.length > 1 ? () => handleDeleteExercise(index) : undefined}
                   scrollViewRef={scrollViewRef}
                 />
               ))
+            )}
+
+            {previewStrategy && (usesSharedLadder(ladderType) || ladderType === 'flexible' || ladderType === 'amrap')
+              && exercises.some(exercise => exercise.measurement.type === 'distance' && exercise.name.trim()) && (
+              <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
+                <Text variant="titleSmall">Distance preview</Text>
+                {Array.from({ length: Math.min(3, Math.max(0, Math.floor(previewRounds || 0))) }, (_, index) => {
+                  const entries = previewStrategy.getExercisesForRound(index + 1, exercises)
+                    .filter(({ exercise }) => exercise.name.trim() && exercise.measurement.type === 'distance');
+                  return entries.length > 0 && (
+                    <Text key={index} variant="bodyMedium">
+                      Round {index + 1} · {entries.map(({ exercise, amount }) => formatExercisePrescription(exercise, amount)).join(' / ')}
+                    </Text>
+                  );
+                })}
+              </View>
             )}
 
             {(() => {
@@ -1490,7 +1282,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
             })()}
 
             {/* Buy In/Out Section - Only for AMRAP, Chipper, ForReps */}
-            {(ladderType === 'amrap' || ladderType === 'chipper' || ladderType === 'forreps') && (
+            {canUseBuyInOut && (
               <>
                 <Divider style={styles.divider} />
                 
@@ -1511,107 +1303,15 @@ const CreateEditWorkoutScreen: React.FC = () => {
                   </View>
 
                   {hasBuyInOut && (
-                    <View ref={buyInOutCardRef}>
+                    <View>
                       <Card style={[styles.buyInOutCard, { backgroundColor: theme.colors.surface, shadowColor: theme.colors.shadow }]}>
                         <Card.Content>
-                        {/* Header */}
-                        <View style={styles.buyInOutCardHeader}>
-                          <View style={[styles.buyInOutBadge, { backgroundColor: theme.colors.primary }]}>
-                            <Text variant="titleMedium" style={[styles.buyInOutBadgeText, { color: '#FFFFFF' }]}>
-                              B
-                            </Text>
-                          </View>
-                          <Text variant="bodySmall" style={[styles.buyInOutLabel, { color: theme.colors.onSurfaceVariant }]}>
-                            Buy In/Out Exercise
-                          </Text>
-                        </View>
-
-                        {/* Amount + Unit Row (similar to ForRepsExerciseInput) */}
-                        <View style={styles.buyInOutInputRow}>
-                          <TextInput
-                            mode="outlined"
-                            label="Amount / Distance / Reps"
-                            value={buyInOutExercise.repsPerRound?.toString() || ''}
-                            onChangeText={(value) => {
-                              const numValue = parseInt(value, 10);
-                              setBuyInOutExercise({ 
-                                ...buyInOutExercise, 
-                                repsPerRound: isNaN(numValue) ? undefined : numValue 
-                              });
-                            }}
-                            keyboardType="numeric"
-                            style={styles.buyInOutAmountInput}
-                            placeholder="e.g., 1, 400"
+                          <ExerciseInput
+                            exercise={buyInOutExercise}
+                            mode="buy-in-out"
+                            onChange={setBuyInOutExercise}
+                            scrollViewRef={scrollViewRef}
                           />
-
-                          {!showBuyInOutUnitInput ? (
-                            <TouchableOpacity 
-                              onPress={() => setShowBuyInOutUnitInput(true)}
-                              
-                              style={[
-                                styles.buyInOutUnitButton,
-                                { borderColor: theme.colors.outline },
-                                (!buyInOutExercise.unit || buyInOutExercise.unit === '') && styles.buyInOutUnitButtonIcon
-                              ]}
-                            >
-                              {(!buyInOutExercise.unit || buyInOutExercise.unit === '') ? (
-                                <IconButton
-                                  icon="pencil"
-                                  size={20}
-                                  style={styles.buyInOutUnitIcon}
-                                />
-                              ) : (
-                                <View style={styles.buyInOutUnitButtonContent}>
-                                  <Text variant="bodyMedium" style={[styles.buyInOutUnitText, { color: theme.colors.onSurface }]}>
-                                    {buyInOutExercise.unit}
-                                  </Text>
-                                  <IconButton
-                                    icon="pencil"
-                                    size={16}
-                                    style={styles.buyInOutEditIcon}
-                                  />
-                                </View>
-                              )}
-                            </TouchableOpacity>
-                          ) : (
-                            <View style={styles.buyInOutUnitEditContainer}>
-                              <TextInput
-                                mode="outlined"
-                                label="Unit"
-                                value={buyInOutExercise.unit}
-                                onChangeText={(text) => setBuyInOutExercise({ ...buyInOutExercise, unit: text })}
-                                style={styles.buyInOutUnitTextInput}
-                              />
-                              <IconButton
-                                icon="check"
-                                size={20}
-                                onPress={() => setShowBuyInOutUnitInput(false)}
-                                style={styles.buyInOutCheckButton}
-                              />
-                            </View>
-                          )}
-                        </View>
-
-                        {/* Exercise Name Input */}
-                        <AutocompleteExerciseInput
-                          label="Exercise Name"
-                          value={buyInOutExercise.name}
-                          onChangeText={(text) => setBuyInOutExercise({ ...buyInOutExercise, name: text })}
-                          onSelectExercise={(selectedExercise) => {
-                            setBuyInOutExercise({ 
-                              ...buyInOutExercise, 
-                              name: selectedExercise.name,
-                              unit: selectedExercise.suggestedUnit || buyInOutExercise.unit,
-                            });
-                          }}
-                          style={styles.buyInOutNameInput}
-                          maxLength={100}
-                          onFocus={handleBuyInOutExerciseNameFocus}
-                        />
-                        <LoadInput
-                          exercise={buyInOutExercise}
-                          onChange={setBuyInOutExercise}
-                        />
 
                         {/* Buy In/Out Rest Period */}
                         <View style={styles.buyInOutRestSection}>
@@ -1648,7 +1348,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
                               <Text style={[styles.flowNumberText, { color: '#FFFFFF' }]}>1</Text>
                             </View>
                             <Text variant="bodyMedium" style={[styles.flowText, { color: theme.colors.onSurface }]}>
-                              {buyInOutExercise.repsPerRound || ''}{buyInOutExercise.unit ? ' ' + buyInOutExercise.unit : ''} {buyInOutExercise.name || 'Buy In Exercise'}
+                              {buyInOutExercise.amountPerRound ? formatAmount(buyInOutExercise.measurement, buyInOutExercise.amountPerRound) : ''} {buyInOutExercise.name || 'Buy In Exercise'}
                             </Text>
                           </View>
                           {hasBuyInOutRest && (
@@ -1684,7 +1384,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
                               <Text style={[styles.flowNumberText, { color: '#FFFFFF' }]}>3</Text>
                             </View>
                             <Text variant="bodyMedium" style={[styles.flowText, { color: theme.colors.onSurface }]}>
-                              {buyInOutExercise.repsPerRound || ''}{buyInOutExercise.unit ? ' ' + buyInOutExercise.unit : ''} {buyInOutExercise.name || 'Buy Out Exercise'}
+                              {buyInOutExercise.amountPerRound ? formatAmount(buyInOutExercise.measurement, buyInOutExercise.amountPerRound) : ''} {buyInOutExercise.name || 'Buy Out Exercise'}
                             </Text>
                           </View>
                         </View>
@@ -1909,84 +1609,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
     shadowRadius: 2,
-  },
-  buyInOutCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  buyInOutBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: spacing.sm,
-  },
-  buyInOutBadgeText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  buyInOutLabel: {
-    flex: 1,
-    fontWeight: '500',
-  },
-  buyInOutInputRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  buyInOutAmountInput: {
-    flex: 1,
-    minWidth: 80,
-  },
-  buyInOutUnitButton: {
-    borderWidth: 1,
-    borderRadius: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
-    top:6,
-    height: 49,
-    minWidth: 56,
-  },
-  buyInOutUnitButtonIcon: {
-    paddingVertical: 0,
-    width: 56,
-  },
-  buyInOutUnitButtonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    minWidth: 100,
-  },
-  buyInOutUnitText: {
-    fontWeight: '600',
-  },
-  buyInOutUnitIcon: {
-    margin: 0,
-  },
-  buyInOutEditIcon: {
-    margin: 0,
-    marginLeft: spacing.xs,
-  },
-  buyInOutUnitEditContainer: {
-    flex: 1,
-    flexDirection: 'row',
-    gap: spacing.xs,
-    alignItems: 'center',
-  },
-  buyInOutUnitTextInput: {
-    flex: 1,
-  },
-  buyInOutCheckButton: {
-    margin: 0,
-  },
-  buyInOutUnitInput: {
-    flex: 1,
-  },
-  buyInOutNameInput: {
-    marginBottom: spacing.md,
   },
   buyInOutRestSection: {
     marginBottom: spacing.md,

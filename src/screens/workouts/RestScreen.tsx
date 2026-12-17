@@ -1,19 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Platform } from 'react-native';
 import { Text, Button, useTheme, IconButton, Portal, Dialog, Chip } from 'react-native-paper';
-import { useNavigation } from '@react-navigation/native';
+import { RootStackScreenProps } from '../../types/navigation';
+import { getWorkoutStrategy } from '../../utils/ladderStrategies';
+import { buyInOutAmount, formatExercisePrescription } from '../../utils/workoutAmounts';
 import { useActiveWorkoutStore } from '../../store/activeWorkoutStore';
 import { formatTime } from '../../utils/calculations';
 import { playShortBeep, playLongBeep } from '../../utils/soundUtils';
 import { spacing } from '../../constants/theme';
 
-const RestScreen: React.FC = () => {
+const RestScreen: React.FC<RootStackScreenProps<'Rest'>> = ({ navigation, route }) => {
   const theme = useTheme();
-  const navigation = useNavigation();
-  const { activeWorkout, startNextRound, isMuted, discardPausedWorkout } = useActiveWorkoutStore();
-  const [timeRemaining, setTimeRemaining] = useState(activeWorkout?.restPeriodSeconds || 60);
+  const { activeWorkout, startNextRound, startCurrentRound, isMuted, discardPausedWorkout } = useActiveWorkoutStore();
+  const nextPhase = route.params.nextPhase;
+  const duration = route.params.restDuration ?? (activeWorkout?.restPeriodSeconds || 60);
+  const [timeRemaining, setTimeRemaining] = useState(duration);
   const [isPaused, setIsPaused] = useState(false);
   const [pauseDialogVisible, setPauseDialogVisible] = useState(false);
+
+  useEffect(() => {
+    setTimeRemaining(duration);
+  }, [duration, nextPhase]);
 
   useEffect(() => {
     if (isPaused) return;
@@ -40,9 +47,10 @@ const RestScreen: React.FC = () => {
   }, [timeRemaining, isMuted, isPaused]);
 
   const handleSkipRest = () => {
-    startNextRound();
-    // @ts-ignore
-    navigation.replace('ActiveWorkout', { workoutId: activeWorkout?.id });
+    if (!activeWorkout) return;
+    if (nextPhase) startCurrentRound();
+    else startNextRound();
+    navigation.goBack();
   };
 
   const handleAddTime = (seconds: number) => {
@@ -62,7 +70,7 @@ const RestScreen: React.FC = () => {
   const handleStopAndDiscard = async () => {
     await discardPausedWorkout();
     setPauseDialogVisible(false);
-    navigation.navigate('HomeTabs' as never);
+    navigation.navigate('HomeTabs', { screen: 'Workouts' });
   };
 
   if (!activeWorkout) {
@@ -73,7 +81,10 @@ const RestScreen: React.FC = () => {
     );
   }
 
-  const nextRound = activeWorkout.currentRoundIndex + 2;
+  const nextRound = activeWorkout.currentRoundIndex + (nextPhase ? 1 : 2);
+  const buyOut = nextPhase === 'buyout' ? activeWorkout.buyInOutExercise : undefined;
+  const upcoming = buyOut ? [{ exercise: buyOut, amount: buyInOutAmount(buyOut) }]
+    : getWorkoutStrategy(activeWorkout).getExercisesForRound(nextRound, activeWorkout.exercises);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.primary }]}>
@@ -133,9 +144,13 @@ const RestScreen: React.FC = () => {
         </View>
         
         <Text variant="titleMedium" style={[styles.nextRound, { color: '#FFFFFF' }]}>
-          Next: Round {nextRound}
+          Next · {buyOut ? 'Buy-out' : `Round ${nextRound}`}
         </Text>
-        
+        {upcoming.slice(0, 3).map(({ exercise, amount }) => (
+          <Text key={exercise.position} variant="bodyMedium" style={{ color: '#FFFFFF', textAlign: 'center' }}>
+            {formatExercisePrescription(exercise, amount)}
+          </Text>
+        ))}
         <Button
           mode="contained"
           onPress={handleSkipRest}

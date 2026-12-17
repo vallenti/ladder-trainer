@@ -1,7 +1,22 @@
 import { create } from 'zustand';
-import { Workout, Round, Template } from '../types';
+import { Exercise, Workout, Round, Template } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useWorkoutHistoryStore } from './workoutHistoryStore';
+import { hydrateExerciseFields } from '../utils/measurementMigration';
+
+const copyExercise = (exercise: Exercise) => ({
+  ...exercise,
+  measurement: { ...exercise.measurement },
+  load: exercise.load && { ...exercise.load },
+});
+
+function structuredExerciseSnapshot(template: Template) {
+  return {
+    exercises: template.exercises.map(copyExercise),
+    buyInOutExercise: template.buyInOutExercise && copyExercise(template.buyInOutExercise),
+    emomIntervals: template.emomIntervals?.map(interval => ({ ...interval, exercises: interval.exercises.map(copyExercise) })),
+  };
+}
 
 const PAUSED_WORKOUT_KEY = '@ladder_trainer_paused_workout';
 
@@ -30,7 +45,9 @@ interface ActiveWorkoutStore {
   setTimerFocusMode: (isTimerFocusMode: boolean) => void;
   completeBuyIn: () => void;
   completeBuyOut: () => void;
-  completeRound: () => void;
+  completeRound: (kind?: NonNullable<Round['kind']>) => void;
+  startAmrapBuyOut: () => void;
+  startCurrentRound: () => void;
   syncEmomProgress: (completedIntervals: number) => void;
   startNextRound: () => void;
   completeWorkout: () => Promise<void>;
@@ -55,7 +72,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
     const workout: Workout = {
       id: Date.now().toString(),
       templateName: template.name,
-      exercises: template.exercises,
+      ...structuredExerciseSnapshot(template),
       restPeriodSeconds: template.restPeriodSeconds,
       ladderType: template.ladderType,
       maxRounds: template.maxRounds,
@@ -64,10 +81,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
       timeCap: template.timeCap,
       intervalSeconds: template.intervalSeconds,
       emomCycles: template.emomCycles,
-      emomIntervals: template.emomIntervals?.map(interval => ({ ...interval, exercises: interval.exercises.map(exercise => ({ ...exercise })) })),
       // Buy In/Out
       hasBuyInOut: template.hasBuyInOut,
-      buyInOutExercise: template.buyInOutExercise,
       buyInOutRestSeconds: template.buyInOutRestSeconds,
       buyInCompleted: false,
       buyOutCompleted: false,
@@ -90,6 +105,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
   },
 
   completeBuyIn: () => {
+    if (get().activeWorkout?.buyInCompleted) return;
+    get().completeRound('buy-in');
     const { activeWorkout } = get();
     if (!activeWorkout) return;
 
@@ -102,6 +119,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
   },
 
   completeBuyOut: () => {
+    if (get().activeWorkout?.buyOutCompleted) return;
+    get().completeRound('buy-out');
     const { activeWorkout } = get();
     if (!activeWorkout) return;
 
@@ -113,7 +132,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
     });
   },
 
-  completeRound: () => {
+  completeRound: (kind = 'main') => {
     const { activeWorkout, currentRoundStartTime } = get();
     if (!activeWorkout || !currentRoundStartTime) return;
 
@@ -121,6 +140,7 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
     const duration = (endTime.getTime() - currentRoundStartTime.getTime()) / 1000;
 
     const round: Round = {
+      kind,
       roundNumber: activeWorkout.currentRoundIndex + 1,
       startTime: currentRoundStartTime,
       endTime,
@@ -153,6 +173,17 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
         ? new Date(activeWorkout.startTime.getTime() + (totalPausedTime + target * activeWorkout.intervalSeconds) * 1000)
         : null,
     });
+  },
+
+  startCurrentRound: () => set({ currentRoundStartTime: new Date() }),
+
+  startAmrapBuyOut: () => {
+    const { activeWorkout } = get();
+    if (activeWorkout?.ladderType !== 'amrap' || activeWorkout.amrapTimeCapReached) return;
+    get().completeRound('partial');
+    set(state => ({
+      activeWorkout: state.activeWorkout && { ...state.activeWorkout, amrapTimeCapReached: true },
+    }));
   },
 
   startNextRound: () => {
@@ -252,8 +283,19 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
   },
 
   resumeWorkout: () => {
-    const { pauseStartTime, totalPausedTime } = get();
+    const { activeWorkout, currentRoundStartTime, pauseStartTime, totalPausedTime } = get();
     const pauseDuration = (Date.now() - pauseStartTime) / 1000;
+
+    // A paused rest restores into Active Workout. Resume the next prescription.
+    if (activeWorkout && !currentRoundStartTime && activeWorkout.ladderType !== 'emom') {
+      const last = activeWorkout.rounds.at(-1);
+      if (!activeWorkout.amrapTimeCapReached && last && (last.kind === undefined || last.kind === 'main')
+          && last.roundNumber === activeWorkout.currentRoundIndex + 1) {
+        get().startNextRound();
+      } else {
+        get().startCurrentRound();
+      }
+    }
     
     set({ 
       isPaused: false,
@@ -290,6 +332,8 @@ export const useActiveWorkoutStore = create<ActiveWorkoutStore>((set, get) => ({
         pausedState.activeWorkout.maxRounds = pausedState.activeWorkout.exercises.length;
       }
       
+      Object.assign(pausedState.activeWorkout, hydrateExerciseFields(pausedState.activeWorkout));
+
       // Convert date strings back to Date objects
       pausedState.activeWorkout.startTime = new Date(pausedState.activeWorkout.startTime);
       if (pausedState.currentRoundStartTime) {

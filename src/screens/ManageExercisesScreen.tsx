@@ -18,6 +18,10 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { useExerciseStore } from '../store/exerciseStore';
 import { ExerciseCatalogItem } from '../constants/defaultExercises';
+import { ExerciseMeasurement } from '../types';
+import { hasMeasurementUnit, measurementUnit, REP_MEASUREMENT } from '../utils/measurement';
+import MeasurementPicker from '../components/MeasurementPicker';
+import DistanceUnitControl from '../components/DistanceUnitControl';
 import { spacing } from '../constants/theme';
 
 const ManageExercisesScreen: React.FC = () => {
@@ -40,7 +44,7 @@ const ManageExercisesScreen: React.FC = () => {
   const [dialogMode, setDialogMode] = useState<'add' | 'edit'>('add');
   const [selectedExercise, setSelectedExercise] = useState<ExerciseCatalogItem | null>(null);
   const [exerciseName, setExerciseName] = useState('');
-  const [exerciseUnit, setExerciseUnit] = useState('');
+  const [measurement, setMeasurement] = useState<ExerciseMeasurement>(REP_MEASUREMENT);
   const [supportsLoad, setSupportsLoad] = useState(false);
   const [showRestoreDialog, setShowRestoreDialog] = useState(false);
   const [filterMode, setFilterMode] = useState<'all' | 'default' | 'custom'>('all');
@@ -64,7 +68,7 @@ const ManageExercisesScreen: React.FC = () => {
   const handleAddExercise = () => {
     setDialogMode('add');
     setExerciseName('');
-    setExerciseUnit('');
+    setMeasurement(REP_MEASUREMENT);
     setSupportsLoad(false);
     setSelectedExercise(null);
     setShowDialog(true);
@@ -73,7 +77,7 @@ const ManageExercisesScreen: React.FC = () => {
   const handleEditExercise = (exercise: ExerciseCatalogItem) => {
     setDialogMode('edit');
     setExerciseName(exercise.name);
-    setExerciseUnit(exercise.suggestedUnit || '');
+    setMeasurement(exercise.measurement ?? REP_MEASUREMENT);
     setSupportsLoad(exercise.supportsLoad ?? false);
     setSelectedExercise(exercise);
     setShowDialog(true);
@@ -93,13 +97,18 @@ const ManageExercisesScreen: React.FC = () => {
       return;
     }
 
+    if (!hasMeasurementUnit(measurement)) {
+      alert('Enter a custom unit');
+      return;
+    }
+
     try {
       if (dialogMode === 'add') {
-        await addExercise(exerciseName, exerciseUnit || undefined, supportsLoad);
+        await addExercise(exerciseName, measurement, supportsLoad);
       } else if (selectedExercise) {
         await updateExercise(selectedExercise.id, {
           name: exerciseName,
-          suggestedUnit: exerciseUnit || undefined,
+          measurement,
           supportsLoad,
         });
       }
@@ -118,7 +127,7 @@ const ManageExercisesScreen: React.FC = () => {
     <List.Item
       key={exercise.id}
       title={exercise.name}
-      description={`${exercise.suggestedUnit ? `Unit: ${exercise.suggestedUnit}` : 'No suggested unit'}${exercise.supportsLoad ? ' • Load enabled' : ''}`}
+      description={`Unit: ${measurementUnit(exercise.measurement ?? REP_MEASUREMENT)}${exercise.supportsLoad ? ' • Load enabled' : ''}`}
       left={(props) => (
         <List.Icon 
           {...props} 
@@ -239,14 +248,22 @@ const ManageExercisesScreen: React.FC = () => {
               style={[styles.dialogInput, { backgroundColor: theme.colors.surface }]}
               maxLength={100}
             />
-            <TextInput
-              label="Suggested Unit (optional)"
-              value={exerciseUnit}
-              onChangeText={setExerciseUnit}
-              mode="outlined"
-              style={[styles.dialogInput, { backgroundColor: theme.colors.surface }]}
-              placeholder="reps, calories, meters, etc."
-            />
+            <MeasurementPicker value={measurement} onChange={setMeasurement} />
+            {measurement.type === 'distance' && (
+              <View style={styles.dialogInput}>
+                <DistanceUnitControl value={measurement.displayUnit} onChange={displayUnit => setMeasurement({ type: 'distance', displayUnit })} />
+              </View>
+            )}
+            {measurement.type === 'custom' && (
+              <TextInput
+                mode="outlined"
+                label="Custom unit"
+                value={measurement.unit}
+                onChangeText={unit => setMeasurement({ type: 'custom', unit })}
+                maxLength={Math.max(32, measurement.unit.length)}
+                style={styles.dialogInput}
+              />
+            )}
             <View style={styles.loadSwitchRow}>
               <Text variant="bodyMedium" style={styles.loadSwitchLabel} numberOfLines={1}>
                 Allow weight to be added

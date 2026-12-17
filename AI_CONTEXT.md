@@ -36,9 +36,9 @@ Use these exact terms in types and documentation. UI labels may use â€œFor Repsâ
 - Starting a session snapshots template values. Later template edits must not change history.
 - Persisted dates must be rehydrated after `JSON.parse`.
 - Existing AsyncStorage key strings are compatibility contracts; do not rename them without a copy-and-verify migration.
-- Ladder calculations belong in `src/utils/ladderStrategies.ts`. Screens currently contain preview/display calculations; new execution rules must use the strategy first and keep previews consistent.
+- Ladder calculations belong in `src/utils/ladderStrategies.ts`. Use the strategy for previews and execution, and the shared result calculation for completion, history, and sharing.
 - Chipper persists `maxRounds = exercises.length`. AMRAP persists `maxRounds = 999` and terminates by `timeCap`.
-- Buy-in/out is currently saved only for `amrap`, `chipper`, and `forreps`, even though the fields exist on the shared types.
+- New templates offer buy-in/out for `amrap`, `chipper`, and `forreps`. Editing a legacy template preserves existing buy-in/out.
 
 ## Source-of-truth map
 
@@ -47,14 +47,14 @@ Use these exact terms in types and documentation. UI labels may use â€œFor Repsâ
 | Domain shapes | `src/types/index.ts` |
 | Route names/params | `src/types/navigation.ts` and `src/navigation/` |
 | Workout validation/defaulting | `CreateEditWorkoutScreen.tsx`, `ladderDefaults.ts` |
-| Executed reps | `src/utils/ladderStrategies.ts` |
+| Prescribed exercise amounts | `src/utils/ladderStrategies.ts` |
 | Session transitions/timing | `activeWorkoutStore.ts`, `ActiveWorkoutScreen.tsx`, `RestScreen.tsx` |
 | Template/history serialization | `storage.ts`, workout/history stores |
 | Paused session serialization | `activeWorkoutStore.ts` |
 | Exercise catalog serialization | `exerciseStore.ts` |
 | Theme serialization | `themeStore.ts` |
 | Startup hydration | `App.tsx`, `WorkoutListScreen.tsx` |
-| Results and sharing | `WorkoutCompleteScreen.tsx`, `LogBookScreen.tsx`, `shareUtils.ts` |
+| Results and sharing | `workoutAmounts.ts`, `WorkoutCompleteScreen.tsx`, `LogBookScreen.tsx`, `shareUtils.ts` |
 
 ## Persistence ownership
 
