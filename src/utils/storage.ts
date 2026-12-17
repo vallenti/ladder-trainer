@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Round, Template, Workout } from '../types';
 import {
-  generateBenchmarkWorkouts, isBenchmarkWorkout, BENCHMARKS_INITIALIZED_KEY,
+  BENCHMARK_WORKOUTS, generateBenchmarkWorkouts, isBenchmarkWorkout, BENCHMARKS_INITIALIZED_KEY,
   BENCHMARK_REVISION, BENCHMARK_REVISION_KEY,
 } from '../constants/benchmarkWorkouts';
 
@@ -100,6 +100,29 @@ export const saveWorkoutHistory = async (history: Workout[]): Promise<void> => {
   }
 };
 
+// Revision 5 only replaces the old label on an otherwise matching lift.
+// A saved actual weight or custom percentage always takes precedence.
+const relativeHeroes = new Set(['justin', 'miron', 'ned', 'sham', 'zeus']
+  .map(slug => 'benchmark_cf_hero_' + slug));
+
+function upgradeRelativeLifts(id: string, exercises: Template['exercises']): boolean {
+  if (!relativeHeroes.has(id)) return false;
+  const prescription = BENCHMARK_WORKOUTS.find(t => t.id === id);
+  let changed = false;
+  for (const ex of exercises) {
+    if (ex.load || ex.bodyweightPercent != null || ex.measurement?.type !== 'reps') continue;
+    const target = prescription?.exercises.find(e => e.position === ex.position);
+    const percent = target?.bodyweightPercent;
+    if (!target || !percent) continue;
+    const factor = percent === 100 ? '' : percent / 100 + '× ';
+    if (ex.name !== target.name + ' (' + factor + 'body weight)') continue;
+    ex.name = target.name;
+    ex.bodyweightPercent = percent;
+    changed = true;
+  }
+  return changed;
+}
+
 // Read the original records for upgrades. A failed read must never become an
 // empty library, and serializing hydrated records can discard legacy fields.
 async function updateCatalog(restore: boolean): Promise<void> {
@@ -117,6 +140,7 @@ async function updateCatalog(restore: boolean): Promise<void> {
   if (!Array.isArray(records)) throw new Error('Invalid workout library');
 
   const existing = new Set<string>();
+  let upgraded = false;
   const retained = records.filter((item: unknown) => {
     if (!item || typeof item !== 'object' || !('id' in item) || typeof item.id !== 'string'
       || !('exercises' in item) || !Array.isArray(item.exercises)) {
@@ -127,11 +151,14 @@ async function updateCatalog(restore: boolean): Promise<void> {
     // Validate before writing or marking the update complete. Keep the original
     // serialized fields, including those from previous measurement schemas.
     hydrateExerciseFields({ ...item, exercises: item.exercises });
+    if (revision < 5 && source === 'built-in' && upgradeRelativeLifts(item.id, item.exercises)) {
+      upgraded = true;
+    }
     existing.add(item.id);
     return true;
   });
   const additions = generateBenchmarkWorkouts(restore ? 0 : revision).filter(item => !existing.has(item.id));
-  if (additions.length || retained.length !== records.length) {
+  if (upgraded || additions.length || retained.length !== records.length) {
     const next = JSON.stringify([...additions, ...retained]);
     await AsyncStorage.setItem(WORKOUTS_KEY, next);
     if (await AsyncStorage.getItem(WORKOUTS_KEY) !== next) {

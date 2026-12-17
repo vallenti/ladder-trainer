@@ -1,5 +1,5 @@
 ﻿import type { Exercise, Template, WeightUnit, WorkRule } from '../types';
-import { toKg } from './weight';
+import { fromKg, parseBodyweight, toKg } from './weight';
 
 export const ruleLabels: Record<WorkRule, string> = {
   individual: 'Each athlete', shared: 'Split work', synchronized: 'Together', alternating: 'Take turns',
@@ -27,6 +27,8 @@ export const requiresSetup = (t: Template) => Boolean(t.variant || t.instruction
 
 export type LoadSetup = {
   bodyweight: string;
+  // Preserve the saved mass across display-unit changes until the athlete edits it.
+  bodyweightKg?: number;
   unit: WeightUnit;
   increment: number;
   overrides: Record<number, string>;
@@ -40,7 +42,9 @@ function decimal(s: string) {
 export function loadText(ex: Exercise, setup: LoadSetup) {
   const { overrides, bodyweight, increment } = setup;
   if (overrides[ex.position] !== undefined) return overrides[ex.position];
-  const value = decimal(bodyweight) * (ex.bodyweightPercent ?? 0) / 100;
+  const kg = setup.bodyweightKg ?? parseBodyweight(bodyweight, setup.unit);
+  if (kg === undefined) return '';
+  const value = fromKg(kg, setup.unit) * (ex.bodyweightPercent ?? 0) / 100;
   return value > 0 ? String(Number((Math.round(value / increment) * increment).toFixed(2))) : '';
 }
 

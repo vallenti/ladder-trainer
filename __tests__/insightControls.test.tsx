@@ -101,3 +101,27 @@ it('rates the session, retries on storage failure and clears a previous rating',
   await press('Clear rating');
   expect(useWorkoutHistoryStore.getState().workoutHistory[0].sessionRpe).toBeUndefined();
 });
+
+it.each([
+  ['Justin', ['80', '80']], ['Miron', ['60', '120']], ['Ned', ['80']],
+  ['Sham', ['80']], ['Zeus', ['80']], ['Lyla', ['80']], ['Owen', ['80']],
+  ['Otis', ['120', '60', '120']], ['Martin', ['80']],
+] as const)('uses the profile for %s before starting', async (name, expected) => {
+  const benchmark = generateBenchmarkWorkouts().find(w => w.name === name)!;
+  useWorkoutStore.setState({ workouts: [{ ...benchmark, id: mockRoute.params.workoutId }] });
+  await useSettingsStore.getState().saveBodyweight(80);
+  await act(async () => root.render(<WorkoutDetailsScreen />));
+  expect(inputs().map(input => input.props.value)).toEqual(['80', ...expected]);
+});
+
+it('calculates from saved kg before display rounding and respects temporary changes', async () => {
+  useSettingsStore.setState({ bodyweightKg: 80, preferredWeightUnit: 'lb' });
+  await act(async () => root.render(<WorkoutDetailsScreen />));
+  expect(inputs()[0].props.value).toBe('176.37');
+  expect(inputs()[1].props.value).toBe('264.55');
+  await press('lb');
+  expect(inputs()[1].props.value).toBe('120');
+  await act(async () => inputs()[0].props.onChangeText('70,5'));
+  expect(inputs()[1].props.value).toBe('105.75');
+  expect(useSettingsStore.getState().bodyweightKg).toBe(80);
+});

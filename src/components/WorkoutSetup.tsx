@@ -20,8 +20,8 @@ export default function WorkoutSetup({ base, workout, setup, update, select, cop
   const hasLoads = relative.length > 0;
   function switchUnit() {
     const unit = setup.unit === 'kg' ? 'lb' : 'kg';
-    const kg = parseBodyweight(setup.bodyweight, setup.unit);
-    update({ ...setup, unit, bodyweight: bodyweightText(kg, unit), overrides: {} });
+    const kg = setup.bodyweightKg ?? parseBodyweight(setup.bodyweight, setup.unit);
+    update({ ...setup, unit, bodyweightKg: kg, bodyweight: bodyweightText(kg, unit), overrides: {} });
   }
 
   return <Card style={{ marginBottom: 16 }}><Card.Content style={{ gap: 10 }}>
@@ -41,7 +41,7 @@ export default function WorkoutSetup({ base, workout, setup, update, select, cop
       <Text>Adjust your weight for this workout or enter each load manually. Changing weight, units or rounding resets overrides.</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <TextInput style={{ flex: 1 }} label="Bodyweight" keyboardType="decimal-pad" value={setup.bodyweight}
-          onChangeText={bodyweight => update({ ...setup, bodyweight, overrides: {} })} />
+          onChangeText={bodyweight => update({ ...setup, bodyweight, bodyweightKg: undefined, overrides: {} })} />
         <Button onPress={switchUnit}>{setup.unit}</Button>
       </View>
       <ProfileActions value={setup.bodyweight} unit={setup.unit} />

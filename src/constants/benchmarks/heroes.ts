@@ -911,8 +911,8 @@ export const HEROES_CATALOG: CatalogEntry[] = [
     key: 'hero_justin', name: 'Justin',
     url: 'https://www.crossfit.com/benchmark/justin',
     schedule: descending(30, 10, 3, [
-      movement('Back squats (body weight)'),
-      movement('Bench presses (body weight)'),
+      { ...movement('Back squats'), bodyweightPercent: 100 },
+      { ...movement('Bench presses'), bodyweightPercent: 100 },
       movement('Strict pull-ups'),
     ]),
   },
@@ -1170,8 +1170,8 @@ export const HEROES_CATALOG: CatalogEntry[] = [
     url: 'https://www.crossfit.com/benchmark/miron',
     schedule: rounds(5, [
       target(800, 'Run', 'm'),
-      target(23, 'Back squats (0.75× body weight)'),
-      target(13, 'Deadlifts (1.5× body weight)'),
+      { ...target(23, 'Back squats'), bodyweightPercent: 75 },
+      { ...target(13, 'Deadlifts'), bodyweightPercent: 150 },
     ]),
   },
   {
@@ -1243,7 +1243,7 @@ export const HEROES_CATALOG: CatalogEntry[] = [
     key: 'hero_ned', name: 'Ned',
     url: 'https://www.crossfit.com/benchmark/ned',
     schedule: rounds(7, [
-      target(11, 'Back squats (body weight)'),
+      { ...target(11, 'Back squats'), bodyweightPercent: 100 },
       target(1000, 'Row', 'm'),
     ]),
   },
@@ -1599,7 +1599,7 @@ export const HEROES_CATALOG: CatalogEntry[] = [
     key: 'hero_sham', name: 'Sham',
     url: 'https://www.crossfit.com/benchmark/sham',
     schedule: rounds(7, [
-      target(11, 'Deadlifts (body weight)'),
+      { ...target(11, 'Deadlifts'), bodyweightPercent: 100 },
       target(100, 'Sprint', 'm'),
     ]),
   },
@@ -2030,7 +2030,7 @@ export const HEROES_CATALOG: CatalogEntry[] = [
       target(30, 'Push presses 55/75 lb'),
       target(30, 'Row', 'calories'),
       target(30, 'Push-ups'),
-      target(10, 'Back squats (body weight)'),
+      { ...target(10, 'Back squats'), bodyweightPercent: 100 },
     ]),
   },
   {

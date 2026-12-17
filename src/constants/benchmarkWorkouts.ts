@@ -500,6 +500,7 @@ const releases = [
   SETUP_CATALOG.map(({ key, name, schedule }) => ({
     ...schedule, name, id: BENCHMARK_ID_PREFIX + 'cf_' + key,
   })),
+  [], // Revision 5 upgrades existing bodyweight prescriptions without adding IDs.
 ];
 export const BENCHMARK_REVISION = releases.length;
 export const BENCHMARK_WORKOUTS = releases.flat();

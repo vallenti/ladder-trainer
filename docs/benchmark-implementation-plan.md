@@ -1,6 +1,6 @@
 # CrossFit benchmark implementation plan
 
-**Catalog revision 4**
+**Catalog revision 5**
 [Open the searchable list of all 302 workouts](../crossfit-benchmark-review.html)
 
 **Phases 1A, 1B, 2 and 3 are implemented.** The app includes 261 of the 302 reviewed workouts. A clean installation includes 273 built-ins in total. Phases 4 through 6 cover the remaining 41.
@@ -37,7 +37,7 @@ Cumulative counts in the table follow the original phase order. Phase 3 was deli
 
 - The original IDs remain `benchmark_0` through `benchmark_13`. The Girls, Heroes and other tests in `src/constants/benchmarks/` have permanent keys and source links. Shared builders produce the existing template shapes.
 - The storage upgrade adds only new releases and verifies the write before recording revision 2. A retry skips existing IDs. Only explicit Restore resets earlier built-ins. User-created benchmarks, completed sessions and paused sessions are independent.
-- Metric targets store whole meters. Imperial distances use exact custom units. Paired Rx loads and heights appear in the movement labels, with women’s values first. Enter the actual weight for tracking. Justin, Miron, Ned, Sham and Zeus also have bodyweight instructions in the official details. These templates leave relative loads for the athlete to enter.
+- Metric targets store whole meters. Imperial distances use exact custom units. Paired Rx loads and heights appear in the movement labels, with women’s values first. Enter the actual weight for tracking. Justin, Miron, Ned, Sham and Zeus also have bodyweight instructions in the official details. Revision 5 calculates these loads from the optional athlete profile.
 - Automated checks cover fresh installs, upgrades, deletion, edited and custom templates, restore, failed writes, retries, every added template’s progression and totals, and the report’s correspondence with the catalog. See the Android device checks below.
 
 ## Phase 1B · 34 additional templates
@@ -47,12 +47,14 @@ Cumulative counts in the table follow the original phase order. Phase 3 was deli
 - **Hidalgo** uses two mile-based runs around five stations. A screen test skips the first 120-second rest and runs the second to expiry, then checks the seven recorded segments.
 - **Laura and Otis** stay in Phase 2 due to their partner and bodyweight setup.
 
-## Phase 2 - Implemented in revision 4
+## Phase 2 - Implemented in revisions 4 and 5
+
+Revision 5 extends the same percentage setup to Justin, Miron, Ned, Sham and Zeus without adding duplicate templates. The saved profile supplies the initial weight. The app converts the saved mass before rounding each lift. Temporary edits and load overrides stay local to the workout unless the athlete explicitly saves a new profile weight. Without a profile, enter bodyweight or the individual loads.
 
 - Linda, Lyla, Otis and Owen use bodyweight percentages. Martin also uses this setup. Choose kg or lb, round the calculated loads or enter overrides. Remembering bodyweight locally is optional.
 - Clovis, Liam, Murph and Spehar have fixed splits and straight-through options. Select a variant before countdown or copy it to a custom workout. Free partitioning remains in Phase 6.
 - Eva Strong, Horton, Laura, Martin, McCartney, Partner Weston and Ryan Comas have one shared score and manual handoffs. Ryan Comas includes three cardio choices. Individual contributions remain in Phase 6.
-- Session snapshots retain variant, participation, movement rules and actual loads. History and sharing label group results. The app has no separate personal-record ranking system.
+- Session snapshots retain variant, participation, movement rules and actual loads. History and sharing label group results. Workout insights use the actual recorded loads for comparisons.
 
 ### Android device checks - 2026-12-17
 
@@ -71,7 +73,34 @@ LadFit Local release build on a Galaxy S24, using simulated completions.
 - Josh-O uses a shared timer. Partners run together and split the other work manually.
 - Long chippers show the current station and preview the next during the workout. The details screen lists the full numbered sequence.
 
-## Phases 4–6 · Add capabilities in independently testable increments
+## Future improvement · Scaled and Beginner options
+
+**Deferred to a future version.** Keep one catalog entry per workout. On Workout Details, let the athlete choose **Rx (as prescribed)**, **Scaled** or **Beginner** before countdown. Show only levels with a reviewed prescription. Preview the movements, loads, reps, rounds and time cap so the athlete can see what changes. These choices do not increase the benchmark count.
+
+### Compatibility with the current app
+
+- Each `Variant` in `src/types/index.ts` carries a complete schedule. A level can substitute a movement, reduce reps or change a time cap using the existing ladder types. No new ladder type is needed for difficulty alone. A schedule that needs unsupported scoring or timing still depends on the later phases below.
+- `WorkoutSetup` already presents choices and supports copying a selection into My Workouts. `selectVariant` replaces the schedule, so each option must include its own instructions, participation rules and opening or closing exercises where applicable.
+- Session snapshots already keep the selected variant and actual loads. Workout insights check the variant and prescription before comparing eligible attempts. Keep that separation across levels and preserve historical sessions.
+
+### Recommended design when work resumes
+
+1. **Keep level and format separate.** The current selector uses one display label as its identifier. Murph already uses it for splits and Ryan Comas for cardio choices. Let the athlete pick a level first, then show compatible formats for that level. For example, choosing Scaled on Murph should still allow a split choice if that split has been reviewed. Resolve the pair to one schedule. Use stable IDs for both choices so renaming a label does not break history. Leave legacy sessions with unknown levels unclassified.
+2. **Recalculate after selection.** Use the saved bodyweight only for percentage-based lifts in the selected schedule. Clear overrides from the previous schedule so a load cannot carry across to a different movement in the same position. Allow manual entry without a profile. Never infer difficulty from bodyweight.
+3. **Pilot a small set.** Start with a simple workout and one with existing format choices. Record the source for each prescription and distinguish official options from LadFit adaptations. Preserve edited and deleted templates on upgrade.
+4. **Verify the full flow.** Check quick start, preview, copying, countdown, pause and recovery, results, sharing and comparisons. Confirm that changing levels updates every target and that a Beginner result is never compared with an Rx attempt.
+
+## Future improvement · Workout medals and collection badges
+
+**Idea only, deferred to a future version.** Give athletes a reason to try unfamiliar workouts and work toward completing the catalog at their own pace.
+
+- Award a participation medal the first time an athlete attempts a workout. Once difficulty levels exist, consider separate medals for Rx, Scaled and Beginner.
+- Offer collection challenges with badges for trying every Girls WOD, every Hero WOD or another themed set.
+- Show progress toward each badge and let athletes see which workouts they have yet to try.
+
+Leave the rules open for future design. Decide what counts as an attempt, whether past sessions count, and how new catalog entries affect badges already earned.
+
+## Phases 4–6 · Deferred to a future version
 
 Keep `ladderType` responsible for the prescribed work. Keep actual results in session snapshots. Reuse one result calculation across completion, history and sharing. Each increment should include an editor, execution, pause/resume, persistence, results and backward-compatibility check before adding the listed workouts.
 

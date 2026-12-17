@@ -34,7 +34,7 @@ const WorkoutDetailsScreen: React.FC = () => {
   const preferred = useSettingsStore(s => s.preferredWeightUnit);
   const savedKg = useSettingsStore(s => s.bodyweightKg);
   const [draft, update] = useState<LoadSetup>();
-  const setup = draft ?? { unit: preferred, bodyweight: bodyweightText(savedKg, preferred), overrides: {}, increment: 0.01 };
+  const setup = draft ?? { unit: preferred, bodyweightKg: savedKg, bodyweight: bodyweightText(savedKg, preferred), overrides: {}, increment: 0.01 };
   const workout = base && selectVariant(base, variant);
   const prepared = workout && prepareSession(workout, setup);
 

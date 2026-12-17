@@ -201,7 +201,7 @@ describe('benchmark delivery', () => {
     expect(await loadWorkouts()).toHaveLength(259);
     await initializeBenchmarkWorkouts();
     expect(await loadWorkouts()).toHaveLength(259);
-    expect(await AsyncStorage.getItem(BENCHMARK_REVISION_KEY)).toBe('4');
+    expect(await AsyncStorage.getItem(BENCHMARK_REVISION_KEY)).toBe('5');
   });
 
   it('adds Phases 3 and 2 to revision 2 and never restores a deletion on launch', async () => {
@@ -273,4 +273,33 @@ describe('Phase 2 setup', () => {
     expect(entries.map(e => e.exercise.load?.valueKg)).toEqual([120, 60, 120]);
     expect(entries.map(e => e.amount)).toEqual([6, 4, 3]);
   });
+});
+
+it('upgrades matching revision 4 lifts once and respects edits and deletions', async () => {
+  const miron = named('Miron');
+  const old = {
+    ...miron, name: 'My Miron',
+    exercises: miron.exercises.map((ex, i) => ({
+      ...ex, bodyweightPercent: undefined,
+      name: ['Run', 'Back squats (0.75× body weight)', 'Deadlifts (1.5× body weight)'][i],
+    })),
+  };
+  const justin = named('Justin');
+  const edited = {
+    ...justin, exercises: justin.exercises.map((ex, i) => ({
+      ...ex, bodyweightPercent: undefined,
+      name: ['Back squats (body weight)', 'My press', 'Strict pull-ups'][i],
+      load: i === 0 ? { valueKg: 50, displayUnit: 'kg' } : undefined,
+    })),
+  };
+  await AsyncStorage.setItem(BENCHMARK_REVISION_KEY, '4');
+  await AsyncStorage.setItem('@workouts', JSON.stringify([old, edited]));
+  await initializeBenchmarkWorkouts();
+  await initializeBenchmarkWorkouts();
+  const records = await loadWorkouts();
+  expect(records).toHaveLength(2);
+  expect(records[0].name).toBe('My Miron');
+  expect(records[0].exercises).toEqual(miron.exercises);
+  expect(records[1].exercises).toEqual(edited.exercises);
+  expect(await AsyncStorage.getItem(BENCHMARK_REVISION_KEY)).toBe('5');
 });
