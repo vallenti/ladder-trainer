@@ -99,9 +99,11 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 
 ## Benchmark and catalog rules
 
-- Benchmarks seed once when `@benchmarks_initialized` is absent.
-- Benchmark identity is an ID beginning with `benchmark_`.
-- Restore removes all current templates with that prefix, regenerates benchmarks, and preserves other templates.
+- Fresh installs receive 244 built-ins. The original 14 keep their numeric IDs. The 230 additions use permanent `benchmark_cf_` keys. The 232 reviewed benchmarks include the original Fran and Cindy.
+- Catalog upgrades insert missing IDs from new releases only. User edits, previous deletions, custom benchmarks and matching names are preserved. History and paused sessions are independent.
+- `source` distinguishes built-ins from user templates. Legacy templates without a source fall back to the ID prefix. `isBenchmark` controls tab membership independently.
+- Restore replaces built-ins, including previously deleted ones, and keeps user templates.
+- Paired Rx labels list women's then men's targets. A single prescribed load uses the exercise load field. Paired and bodyweight targets require the athlete's own load for volume tracking.
 - Catalog add is trimmed and case-insensitive duplicate-safe. Default restore regenerates defaults and retains custom entries.
 - Editing or deleting catalog items never changes existing templates/history.
 

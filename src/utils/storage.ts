@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Round, Template, Workout } from '../types';
-import { generateBenchmarkWorkouts, BENCHMARKS_INITIALIZED_KEY } from '../constants/benchmarkWorkouts';
+import {
+  generateBenchmarkWorkouts, isBenchmarkWorkout, BENCHMARKS_INITIALIZED_KEY,
+  BENCHMARK_REVISION, BENCHMARK_REVISION_KEY,
+} from '../constants/benchmarkWorkouts';
 
 import { hydrateExerciseFields, hydrateLegacyAmrapRounds } from './measurementMigration';
 
@@ -10,31 +13,25 @@ const WORKOUT_HISTORY_KEY = '@workout_history';
 export const loadWorkouts = async (): Promise<Template[]> => {
   try {
     const data = await AsyncStorage.getItem(WORKOUTS_KEY);
-    if (!data) return [];
+    if (data === null) return [];
     const workouts: unknown = JSON.parse(data);
-    if (!Array.isArray(workouts)) return [];
+    if (!Array.isArray(workouts)) throw new Error('Invalid workout library');
     
-    // Filter out any workouts that fail to parse
-    const validWorkouts: Template[] = [];
-    
-    for (const w of workouts) {
-      try {
-        const workout = {
-          ...w,
-          ...hydrateExerciseFields(w),
-          createdAt: new Date(w.createdAt),
-        };
-        validWorkouts.push(workout);
-      } catch (itemError) {
-        console.warn('Skipping invalid workout template:', itemError);
-        // Continue processing other workouts instead of failing completely
+    return workouts.map(w => {
+      if (typeof w?.id !== 'string') throw new Error('Invalid workout ID');
+      const fields = hydrateExerciseFields(w);
+      // Older Cindy seeds stored fixed AMRAP targets as per-round amounts.
+      // Use the saved values (including edits) only when no AMRAP target exists.
+      if (w.id === 'benchmark_10' && w.source !== 'user' && w.ladderType === 'amrap') {
+        fields.exercises = fields.exercises.map(ex => ex.startingAmount == null && ex.amountPerRound != null
+          ? { ...ex, startingAmount: ex.amountPerRound, stepSize: ex.stepSize ?? 0 }
+          : ex);
       }
-    }
-    
-    return validWorkouts;
+      return { ...w, ...fields, createdAt: new Date(w.createdAt) };
+    });
   } catch (error) {
     console.error('Error loading workouts:', error);
-    return [];
+    throw error;
   }
 };
 
@@ -43,6 +40,7 @@ export const saveWorkouts = async (workouts: Template[]): Promise<void> => {
     await AsyncStorage.setItem(WORKOUTS_KEY, JSON.stringify(workouts));
   } catch (error) {
     console.error('Error saving workouts:', error);
+    throw error;
   }
 };
 
@@ -100,44 +98,49 @@ export const saveWorkoutHistory = async (history: Workout[]): Promise<void> => {
   }
 };
 
-/**
- * Initialize benchmark workouts on first app launch
- */
-export const initializeBenchmarkWorkouts = async (): Promise<void> => {
-  try {
-    const initialized = await AsyncStorage.getItem(BENCHMARKS_INITIALIZED_KEY);
-    
-    if (!initialized) {
-      const existingWorkouts = await loadWorkouts();
-      const benchmarkWorkouts = generateBenchmarkWorkouts();
-      
-      const allWorkouts = [...benchmarkWorkouts, ...existingWorkouts];
-      await saveWorkouts(allWorkouts);
-      await AsyncStorage.setItem(BENCHMARKS_INITIALIZED_KEY, 'true');
-    }
-  } catch (error) {
-    console.error('Error initializing benchmark workouts:', error);
+// Read the original records for upgrades. A failed read must never become an
+// empty library, and serializing hydrated records can discard legacy fields.
+async function updateCatalog(restore: boolean): Promise<void> {
+  const marker = await AsyncStorage.getItem(BENCHMARK_REVISION_KEY);
+  const initialized = await AsyncStorage.getItem(BENCHMARKS_INITIALIZED_KEY);
+  const revision = marker === null ? (initialized ? 1 : 0) : Number(marker);
+  if (!Number.isSafeInteger(revision) || revision < 0 || marker === '') {
+    throw new Error('Invalid benchmark catalog revision');
   }
-};
+  if (restore && revision > BENCHMARK_REVISION) throw new Error('A newer catalog is installed');
+  if (!restore && revision >= BENCHMARK_REVISION) return;
 
-/**
- * Restore benchmark workouts to their original state
- * Removes any modified versions and adds fresh copies
- */
-export const restoreBenchmarkWorkouts = async (): Promise<void> => {
-  try {
-    const existingWorkouts = await loadWorkouts();
-    const benchmarkWorkouts = generateBenchmarkWorkouts();
-    
-    // Only built-in workouts are reset. User-created workouts, including custom
-    // benchmarks, remain exactly as the user configured them.
-    const customWorkouts = existingWorkouts.filter(w => w.source !== 'built-in');
-    
-    // Add fresh benchmark workouts
-    const allWorkouts = [...benchmarkWorkouts, ...customWorkouts];
-    await saveWorkouts(allWorkouts);
-  } catch (error) {
-    console.error('Error restoring benchmark workouts:', error);
-    throw error;
+  const raw = await AsyncStorage.getItem(WORKOUTS_KEY);
+  const records: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(records)) throw new Error('Invalid workout library');
+
+  const existing = new Set<string>();
+  const retained = records.filter((item: unknown) => {
+    if (!item || typeof item !== 'object' || !('id' in item) || typeof item.id !== 'string'
+      || !('exercises' in item) || !Array.isArray(item.exercises)) {
+      throw new Error('Invalid stored template');
+    }
+    const source = 'source' in item ? item.source : undefined;
+    if (restore && (source === 'built-in' || (source == null && isBenchmarkWorkout(item.id)))) return false;
+    // Validate before writing or marking the update complete. Keep the original
+    // serialized fields, including those from previous measurement schemas.
+    hydrateExerciseFields({ ...item, exercises: item.exercises });
+    existing.add(item.id);
+    return true;
+  });
+  const additions = generateBenchmarkWorkouts(restore ? 0 : revision).filter(item => !existing.has(item.id));
+  if (additions.length || retained.length !== records.length) {
+    const next = JSON.stringify([...additions, ...retained]);
+    await AsyncStorage.setItem(WORKOUTS_KEY, next);
+    if (await AsyncStorage.getItem(WORKOUTS_KEY) !== next) {
+      throw new Error('Workout library verification failed');
+    }
   }
-};
+
+  // Commit last. An interrupted update can be retried by ID without duplicates.
+  if (!initialized) await AsyncStorage.setItem(BENCHMARKS_INITIALIZED_KEY, 'true');
+  await AsyncStorage.setItem(BENCHMARK_REVISION_KEY, String(BENCHMARK_REVISION));
+}
+
+export const initializeBenchmarkWorkouts = () => updateCatalog(false);
+export const restoreBenchmarkWorkouts = () => updateCatalog(true);

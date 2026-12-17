@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, View, FlatList, StyleSheet, TouchableOpacity } from 'react-native';
 import { ActivityIndicator, Appbar, Button, Dialog, Portal, Searchbar, Text, useTheme } from 'react-native-paper';
 import { useNavigation } from '@react-navigation/native';
 import { useWorkoutStore } from '../../store/workoutStore';
@@ -33,9 +33,21 @@ const WorkoutListScreen: React.FC = () => {
   const showSearchIndicator = hasActiveSearch && !isSearchVisible;
   const showSearchLabel = showSearchIndicator ? 'Show workout search, search active' : 'Show workout search';
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const loadLibrary = useCallback(async () => {
+    setLoadFailed(false);
+    try {
+      await loadWorkouts();
+    } catch (error) {
+      console.error('Failed to load workout library:', error);
+      setLoadFailed(true);
+    }
+  }, [loadWorkouts]);
+
   useEffect(() => {
-    loadWorkouts();
-  }, []);
+    void loadLibrary();
+  }, [loadLibrary]);
 
   const handleCreateWorkout = () => {
     // @ts-ignore - navigation types will be fixed when we add stack navigator
@@ -53,13 +65,30 @@ const WorkoutListScreen: React.FC = () => {
   };
 
   const handleRestoreBenchmarks = async () => {
+    setRestoring(true);
     try {
       await restoreBenchmarks();
       setRestoreDialogVisible(false);
     } catch (error) {
       console.error('Failed to restore benchmarks:', error);
+      Alert.alert('Could not restore benchmarks', 'Check available storage and try again.');
+    } finally {
+      setRestoring(false);
     }
   };
+
+  if (loadFailed || (isLoading && !restoring)) {
+    return (
+      <View style={[styles.emptyContainer, { backgroundColor: theme.colors.background }]}>
+        {loadFailed ? (
+          <>
+            <Text variant="titleMedium">Could not load the workout library.</Text>
+            <Button onPress={loadLibrary}>Try again</Button>
+          </>
+        ) : <ActivityIndicator accessibilityLabel="Loading workouts" />}
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
@@ -208,16 +237,16 @@ const WorkoutListScreen: React.FC = () => {
 
       {/* Restore Dialog */}
       <Portal>
-        <Dialog visible={restoreDialogVisible} onDismiss={() => setRestoreDialogVisible(false)}>
+        <Dialog visible={restoreDialogVisible} dismissable={!restoring} onDismiss={() => setRestoreDialogVisible(false)}>
           <Dialog.Title>Restore Benchmark Workouts</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">
-              This will restore all benchmark workouts to their original state and remove any modifications you made.
+              This resets all built-in workouts, including deleted ones. Your own workouts and history are preserved.
             </Text>
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => setRestoreDialogVisible(false)}>Cancel</Button>
-            <Button onPress={handleRestoreBenchmarks}>Restore</Button>
+            <Button disabled={restoring} onPress={() => setRestoreDialogVisible(false)}>Cancel</Button>
+            <Button disabled={restoring} loading={restoring} onPress={handleRestoreBenchmarks}>Restore</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>

@@ -23,32 +23,24 @@ export const useWorkoutStore = create<WorkoutStore>((set, get) => ({
   loadWorkouts: async () => {
     set({ isLoading: true });
     
-    // Initialize benchmark workouts on first launch
-    await initializeBenchmarkWorkouts();
-    
-    const loadedWorkouts = await loadWorkouts();
-    
-    // Data migration: retain existing built-in classification and make benchmark
-    // status explicit so any user workout can be promoted to a benchmark.
-    const workouts = loadedWorkouts.map(workout => {
-      const isBuiltIn = workout.source === 'built-in' || isBenchmarkWorkout(workout.id);
-      return {
-        ...workout,
-        ladderType: workout.ladderType || 'christmas' as const,
-        maxRounds: workout.maxRounds || workout.exercises.length,
-        source: workout.source || (isBuiltIn ? 'built-in' : 'user'),
-        isBenchmark: workout.isBenchmark ?? isBuiltIn,
-      };
-    });
-    
-    // Save migrated data if any changes were made
-    if (workouts.some((w, i) =>
-      !loadedWorkouts[i].ladderType || !loadedWorkouts[i].source || loadedWorkouts[i].isBenchmark === undefined
-    )) {
-      await saveWorkouts(workouts);
+    try {
+      await initializeBenchmarkWorkouts();
+      const loaded = await loadWorkouts();
+      // Apply legacy defaults in memory. Loading should not rewrite user templates.
+      const workouts = loaded.map(workout => {
+        const source = workout.source ?? (isBenchmarkWorkout(workout.id) ? 'built-in' : 'user');
+        return {
+          ...workout,
+          ladderType: workout.ladderType || 'christmas' as const,
+          maxRounds: workout.maxRounds || workout.exercises.length,
+          source,
+          isBenchmark: workout.isBenchmark ?? source === 'built-in',
+        };
+      });
+      set({ workouts });
+    } finally {
+      set({ isLoading: false });
     }
-    
-    set({ workouts, isLoading: false });
   },
 
   addWorkout: async (workoutData) => {

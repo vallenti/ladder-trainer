@@ -1,17 +1,17 @@
 # CrossFit benchmark implementation plan
 
-**Planning snapshot · 17 December 2026**  
+**Catalog revision 2 · 17 December 2026**
 [Open the searchable list of all 302 workouts](../crossfit-benchmark-review.html)
 
-Start with **all 196 new direct matches**. They use five existing ladder types and need no new workout behavior. Keep the 34 candidates that depend on the measurement and timing work in a separate verification batch. No imports or app changes are part of this document.
+**Phases 1A and 1B are implemented.** The app includes 232 of the 302 reviewed workouts. The remaining 70 are planned for Phases 2–6. A clean installation includes 244 built-ins in total.
 
 “In app” means present in the built-in seed in this workspace. The 14 existing templates include **Fran** (`benchmark_0`) and **Cindy** (`benchmark_10`). The 12 other built-ins are outside this review. A user may have edited or removed either benchmark locally.
 
 | Delivery | New entries | Reviewed entries covered after delivery | What makes them possible |
 |---|---:|---:|---|
 | Existing | — | 2 | Fran and Cindy |
-| 1A | 196 | 198 | Current ladder types and score tracking |
-| 1B | 34 | 232 | Confirm 33 AMRAPs and Hidalgo after the current feature lands |
+| 1A · implemented | 196 | 198 | Current ladder types and score tracking |
+| 1B · implemented | 34 | 232 | 33 AMRAPs and Hidalgo with transition rests |
 | 2 | 15 | 247 | Explicit setup for loads, splits or shared clocks |
 | 3 | 14 | 261 | Longer ordered sequences and repeated circuits |
 | 4 | 16 | 277 | Multiple movements per interval and actual performance scores |
@@ -19,11 +19,11 @@ Start with **all 196 new direct matches**. They use five existing ladder types a
 | 6 | 11 | 302 | Interruptions, cumulative targets and team rules |
 | **Total new** | **300** | **302** | Each entry has one delivery phase |
 
-Counts are targets. Phase 2 delivers labeled versions with manual setup. Later improvements to those versions do not add another entry. In the report, combine **In app → No** with a phase or ladder type to see the remaining work.
+Counts from Phase 2 onward are targets. Phase 2 delivers labeled versions with manual setup. Later improvements to those versions do not add another entry. In the report, combine **In app → No** with a phase or ladder type to see the remaining work.
 
 ## Phase 1A · Publish the entire ready collection
 
-**Scope** — 22 FAQ Girls, 3 other Girls, 167 Hero and Tribute workouts, and 4 other tests. Keep the two existing entries. Preserve all 12 unrelated templates. A clean installation would have 210 built-ins after this batch.
+**Scope** — 22 FAQ Girls, 3 other Girls, 167 Hero and Tribute workouts, and 4 other tests. Keep the two existing entries. Preserve all 12 unrelated templates. Together with Phase 1B, this batch brings the catalog to 244 built-ins.
 
 | `ladderType` | New | What to verify |
 |---|---:|---|
@@ -33,27 +33,19 @@ Counts are targets. Phase 2 delivers labeled versions with manual setup. Later i
 | `flexible` | 5 | Independent progressions, constant targets and one-based positions |
 | `ascending` | 1 | Feeks increases by two shuttles each round. Check the distance multiplier. |
 
-### Suggested order of work
+### Implementation
 
-1. **Freeze the baseline once the current feature lands.** Compare the report against the merged catalog and schema. Confirm all 196 are absent. Review each official source for movement variants, equipment, loads, rest, units and scoring. Keep Pat and Wes distinct even though their prescriptions match. A shared name alone cannot identify a user's template.
-2. **Prepare the catalog as data.** Keep the old 14 IDs unchanged. Give new templates explicit permanent IDs, for example `benchmark_cf_girls_amanda`, independent of array order. Keep the source URL and category alongside the catalog definition for review. Avoid changing the session model for these fields. Use the current exercise measurement types, whole meters for metric distances, and exact custom units where metric conversion would change the target. Include equipment details in exercise labels when needed.
-3. **Choose a consistent load convention.** For a single published load, use the existing load field. For two published loads, show both in the movement label and let the athlete set their actual load before starting. Avoid recording an unchosen weight as lifted. This is a proposed default for the current one-load model. A selectable prescription can come later. Keep the existing Fran entry and track its omitted load as a separate review item.
-4. **Review in small batches, release together.** Start with the 16 progression templates, then the 50 chippers, then the 130 fixed-round templates. Use representative checks for Amanda, Feeks, Carse, Donny, CHAD1000x, Barbara and Josie. The acceptance target stays at all 196. Move any newly discovered exception back to the report with a reason before release.
-5. **Deliver to existing installs safely.** The current initializer runs once under `@benchmarks_initialized`. Appending templates alone reaches fresh installs. For upgrades, add a separate catalog revision and an immutable list of new IDs per revision. Treat existing initialized devices as already offered the original 14. Merge only the new IDs for unapplied revisions. Preserve edits, deletions from older releases, custom templates, history and paused sessions. Save and verify the merged catalog before advancing the revision. A retry must be safe after either write fails. Keep explicit Restore separate from automatic upgrades.
-6. **Check the full journey.** Validate fresh install, upgrade, second launch, deletion followed by relaunch, a custom workout named Fran, an edited built-in, restore and recovery after interruption. Check details, edit/save, timer, pause/resume, completion, logbook and share on representative templates. Confirm the list stays searchable and responsive with 210 built-ins. Add category filters separately if needed.
+- The original IDs remain `benchmark_0` through `benchmark_13`. The Girls, Heroes and other tests in `src/constants/benchmarks/` have permanent keys and source links. Shared builders produce the existing template shapes.
+- The storage upgrade adds only new releases and verifies the write before recording revision 2. A retry skips existing IDs. Only explicit Restore resets earlier built-ins. User-created benchmarks, completed sessions and paused sessions are independent.
+- Metric targets store whole meters. Imperial distances use exact custom units. Paired Rx loads and heights appear in the movement labels, with women’s values first. Enter the actual weight for tracking. Justin, Miron, Ned, Sham and Zeus also have bodyweight instructions in the official details. These templates leave relative loads for the athlete to enter.
+- Automated checks cover fresh installs, upgrades, deletion, edited and custom templates, restore, failed writes, retries, every added template’s progression and totals, and the report’s correspondence with the catalog. Physical device verification remains open.
 
-**Release criterion** — all 196 new IDs are unique, every template passes validation, and no new ladder type, timer or scoring behavior is required. The upgrade step is a separate storage change needed for automatic delivery to existing users. A strictly data-only release would leave existing users on their old catalog until restore, which may reset their edits.
+## Phase 1B · 34 additional templates
 
-## Phase 1B · Verify the changes already in progress
-
-The earlier review marked 37 entries as needing fixes. The current working tree changes that assessment. The Cindy strategy now yields 5/10/15 and the result helper gives 13/20/30 for two rounds plus three pull-ups. The rest screen now reads the transition duration and distinguishes the current stage from the next round. These were source and targeted calculation checks. Device behavior and older saved templates remain to be verified.
-
-- **Cindy** is already present. Check an untouched legacy copy with old per-round fields, an edited copy and a fresh seed. Correct only provably unchanged defaults if migration is needed. Leave recorded history intact.
-- **33 new AMRAPs** include Mary and 32 Heroes. Check fixed amounts, zero completed rounds, cap expiry during a round, exact boundaries, partial distances, mixed units, relaunch and matching results on all output screens.
-- **Hidalgo** uses a chipper with the same run at both ends. Test both 120-second rests, skip-rest behavior and the first and last main stations. Check for duplicate or omitted splits.
-- **Laura and Otis** move to Phase 2 because they also require partner or bodyweight setup. Verify their AMRAP behavior there.
-
-If the ongoing work passes these checks, add the 34 templates as data. If a check fails, isolate the affected entries and fix the shared calculation or transition before importing them.
+- **Cindy** already existed. Its 5/10/15 targets remain intact. Older templates that saved per-round amounts use those values when the AMRAP target is absent.
+- **Mary and 32 Heroes** use the current fixed-amount AMRAP strategy. Screen tests exercise cap expiry with zero or two rounds complete. The Barraza test covers pause, restore, partial distance and history reload.
+- **Hidalgo** uses two mile-based runs around five stations. A screen test skips the first 120-second rest and runs the second to expiry, then checks the seven recorded segments.
+- **Laura and Otis** stay in Phase 2 due to their partner and bodyweight setup.
 
 ## Phase 2 · Offer 15 explicitly labeled versions
 

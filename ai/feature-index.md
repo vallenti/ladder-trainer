@@ -9,7 +9,7 @@ Use this index to find an entire implementation slice. File names are relative t
 | Template name search | `WorkoutListScreen.tsx` | Screen-local query and `utils/workoutSearch.ts` | Filtered list for the active tab |
 | Create/edit template | `CreateEditWorkoutScreen.tsx`, exercise input components | validation in screen; `ladderDefaults.ts`; workout/exercise stores | workouts + auto-added catalog items |
 | Template details/preview | `WorkoutDetailsScreen.tsx` | shared ladder strategy and exercise formatter | none |
-| Benchmark seed/restore | list and settings screens | `benchmarkWorkouts.ts`, workout store | `storage.ts`; prefix `benchmark_` |
+| Benchmark seed/restore | workout list and details | `benchmarkWorkouts.ts`, `constants/benchmarks/`, workout store | `storage.ts` owns the initialized flag and catalog revision |
 | Exercise catalog | `ManageExercisesScreen.tsx`, `AutocompleteExerciseInput.tsx` | `exerciseStore.ts`, `defaultExercises.ts` | exercise store direct AsyncStorage |
 | Session countdown/start | `CountdownScreen.tsx` | workout lookup + `activeWorkoutStore.startWorkout()` | in memory until pause/complete |
 | Active execution | `ActiveWorkoutScreen.tsx` | active store + `getLadderStrategy()` | paused snapshot/history |

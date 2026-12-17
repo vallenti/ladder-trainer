@@ -64,7 +64,7 @@ Do not assume every key is wrapped by `storage.ts`.
 |---|---|
 | `@workouts` | `storage.ts` via `workoutStore.ts` |
 | `@workout_history` | `storage.ts` via `workoutHistoryStore.ts` |
-| `@benchmarks_initialized` | `storage.ts` |
+| `@benchmarks_initialized`, `@benchmark_catalog_revision` | `storage.ts` |
 | `@exercise_catalog`, `@exercises_initialized` | `exerciseStore.ts` |
 | `@ladder_trainer_theme_mode` | `themeStore.ts` |
 | `@ladder_trainer_paused_workout` | `activeWorkoutStore.ts` |

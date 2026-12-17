@@ -1,4 +1,7 @@
-import { Template } from '../types';
+import { Exercise, Template } from '../types';
+import { GIRLS_CATALOG } from './benchmarks/girls';
+import { HEROES_CATALOG } from './benchmarks/heroes';
+import { TESTS_CATALOG } from './benchmarks/tests';
 
 /**
  * Predefined benchmark workouts that come with the app.
@@ -6,7 +9,8 @@ import { Template } from '../types';
  * Users can modify or delete these, and restore them using the restore feature.
  */
 
-export const BENCHMARK_WORKOUTS: Omit<Template, 'id' | 'createdAt' | 'isBenchmark' | 'source'>[] = [
+// Frozen in original order for compatibility with benchmark_0 through benchmark_13.
+const ORIGINAL_WORKOUTS: Omit<Template, 'id' | 'createdAt' | 'isBenchmark' | 'source'>[] = [
   // ============ DESCENDING LADDER ============
   {
     name: 'Fran',
@@ -471,7 +475,7 @@ export const BENCHMARK_WORKOUTS: Omit<Template, 'id' | 'createdAt' | 'isBenchmar
 
 /**
  * Prefix used to identify benchmark workout IDs.
- * Format: benchmark_<timestamp>
+ * Original numeric IDs and permanent catalog keys share this prefix.
  */
 export const BENCHMARK_ID_PREFIX = 'benchmark_';
 
@@ -479,6 +483,18 @@ export const BENCHMARK_ID_PREFIX = 'benchmark_';
  * Storage key for tracking if benchmarks have been initialized
  */
 export const BENCHMARKS_INITIALIZED_KEY = '@benchmarks_initialized';
+export const BENCHMARK_REVISION_KEY = '@benchmark_catalog_revision';
+
+// Each release adds a new batch. Keep previous membership fixed so an upgrade
+// never interprets a previously deleted workout as a new offering.
+const releases = [
+  ORIGINAL_WORKOUTS.map((workout, index) => ({ ...workout, id: BENCHMARK_ID_PREFIX + index })),
+  [...GIRLS_CATALOG, ...HEROES_CATALOG, ...TESTS_CATALOG].map(({ key, name, schedule }) => ({
+    ...schedule, name, id: BENCHMARK_ID_PREFIX + 'cf_' + key,
+  })),
+];
+export const BENCHMARK_REVISION = releases.length;
+export const BENCHMARK_WORKOUTS = releases.flat();
 
 /**
  * Check if a workout ID indicates it's a benchmark workout
@@ -487,15 +503,19 @@ export const isBenchmarkWorkout = (id: string): boolean => {
   return id.startsWith(BENCHMARK_ID_PREFIX);
 };
 
-/**
- * Generate benchmark workouts with proper IDs
- */
-export const generateBenchmarkWorkouts = (): Template[] => {
-  return BENCHMARK_WORKOUTS.map((workout, index) => ({
+const copyExercise = (ex: Exercise): Exercise => ({
+  ...ex, measurement: { ...ex.measurement }, load: ex.load && { ...ex.load },
+});
+
+/** Generate independent template values so edits never change restore defaults. */
+export const generateBenchmarkWorkouts = (afterRevision = 0): Template[] => {
+  const now = new Date();
+  return releases.slice(afterRevision).flat().map(workout => ({
     ...workout,
-    id: `${BENCHMARK_ID_PREFIX}${index}`,
+    exercises: workout.exercises.map(copyExercise),
+    buyInOutExercise: workout.buyInOutExercise && copyExercise(workout.buyInOutExercise),
     isBenchmark: true,
     source: 'built-in',
-    createdAt: new Date(),
+    createdAt: new Date(now),
   }));
 };

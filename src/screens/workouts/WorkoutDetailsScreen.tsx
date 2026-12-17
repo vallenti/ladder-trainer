@@ -173,6 +173,11 @@ const WorkoutDetailsScreen: React.FC = () => {
                   {workout.source === 'built-in' ? 'Built-in benchmark' : 'Benchmark workout'}
                 </Chip>
               )}
+              {workout.source === 'built-in' && workout.exercises.some(ex => /\d+\/[\d.]+ (lb|kg|in|ft|pood)/.test(ex.name)) && (
+                <Text variant="bodySmall" style={{ color: theme.colors.onPrimaryContainer }}>
+                  Paired targets show women’s then men’s values. Edit the workout to record the weight you use.
+                </Text>
+              )}
               <View style={styles.statsRow}>
                 <View style={styles.statItem}>
                   <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>{workout.ladderType === 'emom' ? 'INTERVALS' : 'ROUNDS'}</Text>

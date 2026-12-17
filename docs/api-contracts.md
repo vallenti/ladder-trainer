@@ -18,7 +18,7 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 
 | Action | Signature | Side Effects |
 |---|---|---|
-| `loadWorkouts` | `() => Promise<void>` | Reads `@workouts`, runs migration, sets state |
+| `loadWorkouts` | `() => Promise<void>` | Applies pending catalog releases, hydrates `@workouts` with legacy defaults and sets state. Failed reads or catalog writes reject and release the loading state for retry. |
 | `addWorkout` | `(workout: Omit<Template, 'id' \| 'createdAt'>) => Promise<void>` | Generates ID + createdAt, writes `@workouts` |
 | `updateWorkout` | `(id: string, workout: Partial<Template>) => Promise<void>` | Merges partial, writes `@workouts` |
 | `deleteWorkout` | `(id: string) => Promise<void>` | Filters out, writes `@workouts` |
