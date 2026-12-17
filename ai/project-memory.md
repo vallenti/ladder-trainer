@@ -7,7 +7,7 @@
 3. **Strategy-based ladder execution:** round exercise/repetition logic belongs in `ladderStrategies.ts`.
 4. **Session snapshots:** history is independent of later template edits. There is currently no `templateId` on `Workout`.
 5. **Programmatic sounds:** `soundUtils.ts` writes generated WAV bytes to the Expo file-system cache and plays them through `expo-audio`.
-6. **Benchmark releases** use permanent IDs and `@benchmark_catalog_revision`. Append new batches to the release list. Preserve the 14 legacy numeric IDs and the 230 revision 2 keys. Restore replaces built-ins by source, with prefix fallback for legacy records. A user-created benchmark survives restore.
+6. **Benchmark releases** use permanent IDs and `@benchmark_catalog_revision`. Append new batches to the release list. Preserve the 14 legacy numeric IDs and the permanent keys from revisions 2 and 3. Restore replaces built-ins by source, with prefix fallback for legacy records. A user-created benchmark survives restore.
 7. **Catalog is denormalized:** template exercises store their own name and measurement. Editing/deleting a catalog item does not rewrite templates.
 
 8. **Exercise distance:** stored as whole meters with a separate display unit. Workout views share the ladder strategy and result formatter.

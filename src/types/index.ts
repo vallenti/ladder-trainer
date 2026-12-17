@@ -37,7 +37,7 @@ export interface ExerciseLoad {
 }
 
 export interface Exercise {
-  position: number; // 1-12
+  position: number; // One-based within a workout, or zero for buy-in/out.
   name: string; // "Wall Walk", "Row"
   measurement: ExerciseMeasurement;
   load?: ExerciseLoad;
@@ -63,7 +63,7 @@ export interface EmomInterval {
 export interface Template {
   id: string;
   name: string;
-  exercises: Exercise[]; // 1-12 items
+  exercises: Exercise[];
   restPeriodSeconds: number; // 0 = no rest
   ladderType: LadderType;
   maxRounds: number;

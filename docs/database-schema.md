@@ -9,7 +9,7 @@ AsyncStorage contains JSON. Measurement entries identify their format by the pre
 | `@workouts` | `Template[]` | `storage.ts` / workout store |
 | `@workout_history` | `Workout[]` | `storage.ts` / history store |
 | `@benchmarks_initialized` | string `"true"` | `storage.ts` |
-| `@benchmark_catalog_revision` | decimal string, currently `"2"` | `storage.ts` |
+| `@benchmark_catalog_revision` | decimal string, currently `"3"` | `storage.ts` |
 | `@exercise_catalog` | `ExerciseCatalogItem[]` | exercise store |
 | `@exercises_initialized` | string `"true"` | exercise store |
 | `@ladder_trainer_theme_mode` | `"light" | "dark"` | theme store |

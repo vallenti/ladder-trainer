@@ -97,3 +97,29 @@ it.each([0, 2])('ends Mary once at the cap after %i completed rounds', async rou
   expect(sessions).toHaveLength(1);
   expect(getWorkoutResult(sessions[0])).toMatchObject({ completedRounds: rounds, partialRound: true });
 });
+
+it('resumes TPT9000 at station 37 and saves all stations with one elapsed time', async () => {
+  await start('TPT9000');
+  await act(async () => {
+    for (let i = 0; i < 36; i++) {
+      jest.setSystemTime(Date.now() + 1000);
+      store().completeRound();
+      store().startNextRound();
+    }
+    await store().pauseWorkout(36, 0);
+    expect(await store().loadPausedWorkout()).toBe(true);
+    store().resumeWorkout();
+  });
+  const [stationTitle] = root.container.queryAll(node =>
+    node.type === 'Text' && node.children.join('') === 'Station 37 of 37');
+  expect(stationTitle).toBeDefined();
+  jest.setSystemTime(Date.now() + 1000);
+  await press('Finish Workout');
+  await useWorkoutHistoryStore.getState().loadHistory();
+  const [workout] = useWorkoutHistoryStore.getState().workoutHistory;
+  expect(workout.totalTime).toBe(37);
+  expect(workout.rounds.map(round => round.roundNumber)).toEqual(Array.from({ length: 37 }, (_, i) => i + 1));
+  const result = getWorkoutResult(workout);
+  expect(result.entries).toHaveLength(37);
+  expect(result.totalDistance).toBe('1 km');
+});

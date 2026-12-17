@@ -13,7 +13,7 @@ This document records behavior enforced by the current application. â€œRequiredâ
 ## Common template validation
 
 - Name is trimmed, required, and at most 100 characters.
-- At least one named exercise is required; the UI permits at most 12.
+- At least one named exercise is required. Chipper and For Reps accept up to 40 entries and support reordering. Other ladders retain their 12-entry limits.
 - Positions are contiguous integers starting at one.
 - Optional regular rest must be a positive integer; disabled rest persists as zero.
 - Reps, distance, calories, seconds, and custom units are supported. Distance is stored in whole meters and displayed in meters or kilometers. Kilometers accept up to three decimal places and either decimal separator.
@@ -99,7 +99,7 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 
 ## Benchmark and catalog rules
 
-- Fresh installs receive 244 built-ins. The original 14 keep their numeric IDs. The 230 additions use permanent `benchmark_cf_` keys. The 232 reviewed benchmarks include the original Fran and Cindy.
+- Fresh installs receive 258 built-ins. The original 14 keep their numeric IDs. The 244 additions use permanent `benchmark_cf_` keys. The 246 reviewed benchmarks include the original Fran and Cindy.
 - Catalog upgrades insert missing IDs from new releases only. User edits, previous deletions, custom benchmarks and matching names are preserved. History and paused sessions are independent.
 - `source` distinguishes built-ins from user templates. Legacy templates without a source fall back to the ID prefix. `isBenchmark` controls tab membership independently.
 - Restore replaces built-ins, including previously deleted ones, and keeps user templates.

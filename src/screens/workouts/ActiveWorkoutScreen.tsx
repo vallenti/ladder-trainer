@@ -6,6 +6,7 @@ import { useActiveWorkoutStore } from '../../store/activeWorkoutStore';
 import { formatTime } from '../../utils/calculations';
 import { getWorkoutStrategy } from '../../utils/ladderStrategies';
 import { spacing } from '../../constants/theme';
+import { DEFAULT_EXERCISE_LIMIT } from '../../constants/ladderDefaults';
 import { formatAmount } from '../../utils/measurement';
 import { buyInOutAmount, formatExercisePrescription } from '../../utils/workoutAmounts';
 import * as Haptics from 'expo-haptics';
@@ -149,6 +150,7 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
 
   const currentRound = activeWorkout.currentRoundIndex + 1;
   const totalRounds = activeWorkout.maxRounds;
+  const isLongChipper = activeWorkout.ladderType === 'chipper' && totalRounds > DEFAULT_EXERCISE_LIMIT;
   const ladderStrategy = getWorkoutStrategy(activeWorkout);
   const isEmom = activeWorkout.ladderType === 'emom';
   const emomIntervalSeconds = activeWorkout.intervalSeconds || 60;
@@ -174,6 +176,9 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
   const exercisesInRound = buyExercise
     ? [{ exercise: buyExercise, amount: buyInOutAmount(buyExercise) }]
     : ladderStrategy.getExercisesForRound(currentRound, activeWorkout.exercises);
+  const nextStation = isLongChipper && !buyExercise && currentRound < totalRounds
+    ? ladderStrategy.getExercisesForRound(currentRound + 1, activeWorkout.exercises)[0]
+    : undefined;
   const nextEmomExercise = nextEmomInterval?.exercises[0];
   const progress = activeWorkout.currentRoundIndex / totalRounds;
 
@@ -506,7 +511,7 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
                     : 'Final interval'}
                 </Text>
               </>
-            ) : activeWorkout.ladderType === 'chipper' && !buyExercise ? (
+            ) : activeWorkout.ladderType === 'chipper' && !isLongChipper && !buyExercise ? (
               <>
                 <Animated.View style={{ transform: [{ scale: roundNumberScale }] }}>
                   <Text variant="titleMedium" style={styles.cardTitle}>
@@ -573,6 +578,8 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
                       ? 'Complete Buy Out Exercise' 
                       : activeWorkout.ladderType === 'amrap' 
                       ? `Round ${currentRound}` 
+                      : isLongChipper
+                      ? `Station ${currentRound} of ${totalRounds}`
                       : `Round ${currentRound} of ${totalRounds}`}
                   </Text>
                 </Animated.View>
@@ -614,6 +621,11 @@ const ActiveWorkoutScreen: React.FC<RootStackScreenProps<'ActiveWorkout'>> = ({ 
                     </View>
                   );
                 })}
+                {nextStation && (
+                  <Text variant="bodyMedium" style={{ marginTop: spacing.md }}>
+                    Next · {formatExercisePrescription(nextStation.exercise, nextStation.amount)}
+                  </Text>
+                )}
               </>
             )}
           </Card.Content>

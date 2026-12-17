@@ -4,6 +4,7 @@ import { Text, Button, Card, Appbar, Portal, Dialog, useTheme, Chip, Divider } f
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useWorkoutStore } from '../../store/workoutStore';
 import { spacing } from '../../constants/theme';
+import { DEFAULT_EXERCISE_LIMIT } from '../../constants/ladderDefaults';
 import { Exercise } from '../../types';
 import { formatAmount } from '../../utils/measurement';
 import { getWorkoutStrategy } from '../../utils/ladderStrategies';
@@ -91,6 +92,7 @@ const WorkoutDetailsScreen: React.FC = () => {
   const strategy = getWorkoutStrategy(workout);
   const rounds = workout.maxRounds || 0;
   const isEmom = workout.ladderType === 'emom';
+  const isLongChipper = workout.ladderType === 'chipper' && rounds > DEFAULT_EXERCISE_LIMIT;
   const previewCount = isEmom ? workout.emomIntervals?.length ?? 0 : Math.min(rounds, 10);
 
   const getExerciseDisplay = (exercise: Exercise) => {
@@ -253,13 +255,13 @@ const WorkoutDetailsScreen: React.FC = () => {
                 </>
               )}
 
-              {workout.exercises.map((exercise, index) => {
+              {workout.exercises.map(exercise => {
                 const progression = getProgression(exercise);
                 return (
                   <View key={exercise.position} style={styles.exerciseRow}>
                     <View style={[styles.exerciseNumberBadge, { backgroundColor: theme.colors.primary }]}>
                       <Text style={[styles.exerciseNumber, { color: '#FFFFFF' }]}>
-                        {workout.ladderType === 'christmas' ? exercise.position : '⬤'}
+                        {workout.ladderType === 'christmas' || isLongChipper ? exercise.position : '⬤'}
                       </Text>
                     </View>
                     <View style={styles.exerciseInfo}>
@@ -308,8 +310,8 @@ const WorkoutDetailsScreen: React.FC = () => {
             </Card.Content>
           </Card>
 
-          {/* Round Preview Card */}
-          <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
+          {/* Long chippers already show every station in order above. */}
+          {!isLongChipper && <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
             <Card.Content>
               <Text variant="titleMedium" style={styles.sectionTitle}>
                 {workout.ladderType === 'emom' ? 'Interval Sequence' : 'Round-by-Round Preview'}
@@ -320,7 +322,7 @@ const WorkoutDetailsScreen: React.FC = () => {
               <Divider style={styles.previewDivider} />
               {generateDetailedRoundPreview()}
             </Card.Content>
-          </Card>
+          </Card>}
 
           {/* Workout Configuration Card - hidden for ascending/descending/pyramid as info is shown per exercise */}
           {(workout.stepSize || workout.startingReps) && workout.ladderType !== 'flexible' && 

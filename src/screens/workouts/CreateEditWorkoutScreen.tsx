@@ -14,7 +14,7 @@ import { getLadderStrategy, getWorkoutStrategy } from '../../utils/ladderStrateg
 import { formatAmount, hasMeasurementUnit, REP_MEASUREMENT } from '../../utils/measurement';
 import { formatExercisePrescription } from '../../utils/workoutAmounts';
 import { usesSharedLadder } from '../../utils/measurementMigration';
-import { getLadderDefaults } from '../../constants/ladderDefaults';
+import { getExerciseLimit, getLadderDefaults } from '../../constants/ladderDefaults';
 import { formatDuration, formatEmomLabel, getEmomTotalDuration, getEmomTotalIntervals } from '../../utils/emom';
 
 type RouteParams = {
@@ -81,6 +81,9 @@ const CreateEditWorkoutScreen: React.FC = () => {
   );
   const exerciseKeys = useRef(exercises.map((_, index) => index));
   const nextExerciseKey = useRef(exercises.length);
+  const exerciseLimit = getExerciseLimit(ladderType);
+  const canAddExercise = exercises.length < exerciseLimit
+    && (ladderType !== 'christmas' || exercises.length < (parseInt(maxRounds, 10) || 10));
   const [errors, setErrors] = useState<string[]>([]);
 
   // Buy In/Out state
@@ -236,7 +239,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
   };
 
   const handleAddExercise = () => {
-    if (exercises.length < 12) {
+    if (canAddExercise) {
       exerciseKeys.current.push(++nextExerciseKey.current);
       setExercises([...exercises, blankExercise(exercises.length + 1, ladderType)]);
       
@@ -245,6 +248,16 @@ const CreateEditWorkoutScreen: React.FC = () => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 100);
     }
+  };
+
+  const handleMoveExercise = (index: number, direction: -1 | 1) => {
+    const destination = index + direction;
+    if (destination < 0 || destination >= exercises.length) return;
+    const reordered = [...exercises];
+    [reordered[index], reordered[destination]] = [reordered[destination], reordered[index]];
+    const keys = exerciseKeys.current;
+    [keys[index], keys[destination]] = [keys[destination], keys[index]];
+    setExercises(reordered.map((exercise, i) => ({ ...exercise, position: i + 1 })));
   };
 
   const handleDeleteExercise = (index: number) => {
@@ -270,6 +283,9 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
     if (!name.trim()) {
       newErrors.push('Workout name is required');
+    }
+    if (ladderType !== 'emom' && exercises.length > exerciseLimit) {
+      newErrors.push(`This workout type allows up to ${exerciseLimit} exercises`);
     }
 
     if (exercises.length === 0) {
@@ -1234,6 +1250,10 @@ const CreateEditWorkoutScreen: React.FC = () => {
                   mode={ladderType}
                   onChange={(ex) => handleExerciseChange(index, ex)}
                   onDelete={exercises.length > 1 ? () => handleDeleteExercise(index) : undefined}
+                  onMoveUp={(ladderType === 'chipper' || ladderType === 'forreps') && index > 0
+                    ? () => handleMoveExercise(index, -1) : undefined}
+                  onMoveDown={(ladderType === 'chipper' || ladderType === 'forreps') && index < exercises.length - 1
+                    ? () => handleMoveExercise(index, 1) : undefined}
                   scrollViewRef={scrollViewRef}
                 />
               ))
@@ -1256,11 +1276,6 @@ const CreateEditWorkoutScreen: React.FC = () => {
             )}
 
             {(() => {
-              const rounds = parseInt(maxRounds, 10) || 10;
-              const canAddExercise = ladderType === 'christmas' 
-                ? exercises.length < rounds && exercises.length < 12
-                : exercises.length < 12;
-              
               if (ladderType === 'emom') {
                 return emomIntervals.length < 12 && (
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>

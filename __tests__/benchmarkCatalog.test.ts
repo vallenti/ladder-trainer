@@ -3,6 +3,7 @@ import {
   BENCHMARK_REVISION_KEY, BENCHMARKS_INITIALIZED_KEY, generateBenchmarkWorkouts,
 } from '../src/constants/benchmarkWorkouts';
 import { getWorkoutStrategy } from '../src/utils/ladderStrategies';
+import { getExerciseLimit } from '../src/constants/ladderDefaults';
 import { formatExercisePrescription, getWorkoutResult } from '../src/utils/workoutAmounts';
 import { filterWorkoutsByName } from '../src/utils/workoutSearch';
 import { initializeBenchmarkWorkouts, loadWorkouts, restoreBenchmarkWorkouts } from '../src/utils/storage';
@@ -31,18 +32,19 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('catalog prescriptions', () => {
   it('keeps the original IDs and adds exactly the approved templates', () => {
-    expect(catalog).toHaveLength(244);
-    expect(new Set(catalog.map(w => w.id)).size).toBe(244);
-    expect(new Set(catalog.map(w => w.name)).size).toBe(244);
+    expect(catalog).toHaveLength(258);
+    expect(new Set(catalog.map(w => w.id)).size).toBe(258);
+    expect(new Set(catalog.map(w => w.name)).size).toBe(258);
     expect(named('Fran').id).toBe('benchmark_0');
     expect(named('Cindy').id).toBe('benchmark_10');
-    expect(additions).toHaveLength(230);
+    expect(additions).toHaveLength(244);
+    expect(generateBenchmarkWorkouts(2)).toHaveLength(14);
     const count: Record<string, number> = {};
     for (const w of additions) {
       expect(w.id).toMatch(/^benchmark_cf_(girl|hero|test)_[a-z0-9_]+$/);
       count[w.ladderType] = (count[w.ladderType] ?? 0) + 1;
     }
-    expect(count).toEqual({ forreps: 130, chipper: 51, descending: 10, ascending: 1, flexible: 5, amrap: 33 });
+    expect(count).toEqual({ forreps: 131, chipper: 64, descending: 10, ascending: 1, flexible: 5, amrap: 33 });
     expect(filterWorkoutsByName(additions, 'hidalgo')).toHaveLength(1);
     expect(named('Murph')).toBeUndefined();
   });
@@ -53,7 +55,7 @@ describe('catalog prescriptions', () => {
     expect(saved).toEqual(catalog.map(w => ({ ...w, createdAt: expect.any(Date) })));
     for (const w of saved.slice(14)) {
       expect(w.exercises.length).toBeGreaterThan(0);
-      expect(w.exercises.length).toBeLessThanOrEqual(12);
+      expect(w.exercises.length).toBeLessThanOrEqual(getExerciseLimit(w.ladderType));
       expect(w.exercises.map(ex => ex.position)).toEqual(w.exercises.map((_, i) => i + 1));
       if (w.ladderType === 'chipper') expect(w.maxRounds).toBe(w.exercises.length);
       if (w.ladderType === 'amrap') {
@@ -77,6 +79,23 @@ describe('catalog prescriptions', () => {
       }
       expect(w.exercises.map(ex => strategy.calculateTotalAmount(ex, rounds))).toEqual(totals);
     }
+  });
+
+  it.each([
+    ['Alec', 27, 8, 10], ['Crain', 14, 34, 50], ['DVB', 31, 1, 1],
+    ['Gage', 14, 1996, 2024], ['Hammy', 16, 1200, 1200], ['Josh-O', 15, 400, 400],
+    ['Leehan', 22, 6, 1742], ['Lumberjack 20', 14, 20, 400], ['Operation Red Wings', 34, 1200, 47],
+    ['Rich', 22, 13, 13], ['Ryan SO', 23, 1600, 1600], ['Servais', 27, 3, 1],
+    ['TommyG3x', 15, 300, 200], ['TPT9000', 37, 100, 100],
+  ])('keeps all stations and endpoints in %s', (name, stations, first, last) => {
+    const workout = named(name);
+    expect(workout.exercises).toHaveLength(stations);
+    const strategy = getWorkoutStrategy(workout);
+    const sequence = strategy.getExercisesForRound(1, workout.exercises);
+    const finish = strategy.getExercisesForRound(workout.maxRounds, workout.exercises);
+    expect(sequence[0].amount).toBe(first);
+    expect(finish.at(-1)?.amount).toBe(last);
+    expect(workout.maxRounds).toBe(name === 'Crain' ? 2 : stations);
   });
 
   it('preserves variable progressions, repeated stations, exact units, loads and rests', () => {
@@ -135,14 +154,14 @@ describe('benchmark delivery', () => {
     expect(store.getWorkout(edited.id)).toEqual(edited);
     expect(store.getWorkout(custom.id)).toEqual(custom);
     expect(store.getWorkout(cindy.id)?.exercises.map(ex => ex.startingAmount)).toEqual([5,10,15]);
-    expect(store.getBenchmarkWorkouts()).toHaveLength(232);
+    expect(store.getBenchmarkWorkouts()).toHaveLength(246);
     await store.deleteWorkout(named('Amanda').id);
     await store.loadWorkouts();
     expect(store.getWorkout(named('Amanda').id)).toBeUndefined();
     await store.restoreBenchmarks();
     expect(store.getWorkout(custom.id)).toEqual(custom);
     expect(store.getWorkout(edited.id)?.name).toBe('Fran');
-    expect(store.getBenchmarkWorkouts()).toHaveLength(245);
+    expect(store.getBenchmarkWorkouts()).toHaveLength(259);
     expect(await AsyncStorage.getItem('@workout_history')).toBe('untouched');
     expect(await AsyncStorage.getItem('@ladder_trainer_paused_workout')).toBe('untouched');
   });
@@ -159,7 +178,7 @@ describe('benchmark delivery', () => {
     await expect(initializeBenchmarkWorkouts()).rejects.toThrow('verification');
     expect(await AsyncStorage.getItem(BENCHMARK_REVISION_KEY)).toBeNull();
     await initializeBenchmarkWorkouts();
-    expect(await loadWorkouts()).toHaveLength(244);
+    expect(await loadWorkouts()).toHaveLength(258);
   });
 
   it('does not seed over failed reads or advance past failed writes', async () => {
@@ -177,9 +196,23 @@ describe('benchmark delivery', () => {
       .mockImplementationOnce(async (key, value) => { await AsyncStorage.multiSet([[key, value]]); })
       .mockRejectedValueOnce(new Error('marker'));
     await expect(initializeBenchmarkWorkouts()).rejects.toThrow('marker');
-    expect(await loadWorkouts()).toHaveLength(230);
+    expect(await loadWorkouts()).toHaveLength(244);
     await initializeBenchmarkWorkouts();
-    expect(await loadWorkouts()).toHaveLength(230);
-    expect(await AsyncStorage.getItem(BENCHMARK_REVISION_KEY)).toBe('2');
+    expect(await loadWorkouts()).toHaveLength(244);
+    expect(await AsyncStorage.getItem(BENCHMARK_REVISION_KEY)).toBe('3');
+  });
+
+  it('adds only Phase 3 to revision 2 and never restores a deletion on launch', async () => {
+    await AsyncStorage.setItem(BENCHMARK_REVISION_KEY, '2');
+    const edited = { ...named('Fran'), name: 'My Fran' };
+    await AsyncStorage.setItem('@workouts', JSON.stringify([edited]));
+    await initializeBenchmarkWorkouts();
+    const upgraded = await loadWorkouts();
+    expect(upgraded).toHaveLength(15);
+    expect(upgraded.find(item => item.id === edited.id)).toEqual(edited);
+    expect(upgraded.find(item => item.name === 'Amanda')).toBeUndefined();
+    await AsyncStorage.setItem('@workouts', JSON.stringify(upgraded.filter(item => item.name !== 'TPT9000')));
+    await initializeBenchmarkWorkouts();
+    expect(await loadWorkouts()).toHaveLength(14);
   });
 });

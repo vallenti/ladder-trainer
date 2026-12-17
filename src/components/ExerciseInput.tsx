@@ -19,12 +19,14 @@ interface Props {
   mode: LadderType | 'buy-in-out';
   onChange: (exercise: Exercise) => void;
   onDelete?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   scrollViewRef?: React.RefObject<ScrollViewInstance | null>;
 }
 
 const presets = [400, 800, 1000, 5000];
 
-export default function ExerciseInput({ exercise, mode, onChange, onDelete, scrollViewRef }: Props) {
+export default function ExerciseInput({ exercise, mode, onChange, onDelete, onMoveUp, onMoveDown, scrollViewRef }: Props) {
   const theme = useTheme();
   const containerRef = useRef<ViewInstance>(null);
   const drafts = useRef<Partial<Record<ExerciseMeasurement['type'], AmountDraft>>>({});
@@ -92,6 +94,8 @@ export default function ExerciseInput({ exercise, mode, onChange, onDelete, scro
           distanceUnit={drafts.current.distance?.measurement.type === 'distance'
             ? drafts.current.distance.measurement.displayUnit : 'm'}
         />
+        {onMoveUp && <IconButton icon="arrow-up" accessibilityLabel={`Move exercise ${exercise.position} up`} onPress={onMoveUp} />}
+        {onMoveDown && <IconButton icon="arrow-down" accessibilityLabel={`Move exercise ${exercise.position} down`} onPress={onMoveDown} />}
         {onDelete && <IconButton icon="close" accessibilityLabel={`Remove exercise ${exercise.position}`} onPress={onDelete} />}
       </View>
       <AutocompleteExerciseInput

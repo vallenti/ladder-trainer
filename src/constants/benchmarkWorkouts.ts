@@ -1,6 +1,7 @@
 import { Exercise, Template } from '../types';
 import { GIRLS_CATALOG } from './benchmarks/girls';
 import { HEROES_CATALOG } from './benchmarks/heroes';
+import { LONG_HERO_CATALOG } from './benchmarks/longHeroes';
 import { TESTS_CATALOG } from './benchmarks/tests';
 
 /**
@@ -490,6 +491,9 @@ export const BENCHMARK_REVISION_KEY = '@benchmark_catalog_revision';
 const releases = [
   ORIGINAL_WORKOUTS.map((workout, index) => ({ ...workout, id: BENCHMARK_ID_PREFIX + index })),
   [...GIRLS_CATALOG, ...HEROES_CATALOG, ...TESTS_CATALOG].map(({ key, name, schedule }) => ({
+    ...schedule, name, id: BENCHMARK_ID_PREFIX + 'cf_' + key,
+  })),
+  LONG_HERO_CATALOG.map(({ key, name, schedule }) => ({
     ...schedule, name, id: BENCHMARK_ID_PREFIX + 'cf_' + key,
   })),
 ];

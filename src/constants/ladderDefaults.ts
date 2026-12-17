@@ -68,3 +68,8 @@ export const LADDER_DEFAULTS: Record<LadderType, LadderDefaults> = {
 export const getLadderDefaults = (ladderType: LadderType): LadderDefaults => {
   return LADDER_DEFAULTS[ladderType];
 };
+
+export const DEFAULT_EXERCISE_LIMIT = 12;
+
+export const getExerciseLimit = (ladderType: LadderType): number =>
+  ladderType === 'chipper' || ladderType === 'forreps' ? 40 : DEFAULT_EXERCISE_LIMIT;

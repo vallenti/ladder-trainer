@@ -1,9 +1,9 @@
 # CrossFit benchmark implementation plan
 
-**Catalog revision 2 · 17 December 2026**
+**Catalog revision 3**
 [Open the searchable list of all 302 workouts](../crossfit-benchmark-review.html)
 
-**Phases 1A and 1B are implemented.** The app includes 232 of the 302 reviewed workouts. The remaining 70 are planned for Phases 2–6. A clean installation includes 244 built-ins in total.
+**Phases 1A, 1B and 3 are implemented.** The app includes 246 of the 302 reviewed workouts. A clean installation includes 258 built-ins in total. Phase 2 and Phases 4–6 cover the remaining 56.
 
 “In app” means present in the built-in seed in this workspace. The 14 existing templates include **Fran** (`benchmark_0`) and **Cindy** (`benchmark_10`). The 12 other built-ins are outside this review. A user may have edited or removed either benchmark locally.
 
@@ -13,13 +13,13 @@
 | 1A · implemented | 196 | 198 | Current ladder types and score tracking |
 | 1B · implemented | 34 | 232 | 33 AMRAPs and Hidalgo with transition rests |
 | 2 | 15 | 247 | Explicit setup for loads, splits or shared clocks |
-| 3 | 14 | 261 | Longer ordered sequences and repeated circuits |
+| 3 · implemented | 14 | 261 | Longer ordered sequences and repeated circuits |
 | 4 | 16 | 277 | Multiple movements per interval and actual performance scores |
 | 5 | 14 | 291 | Independent starts and finishes, then linked timed blocks |
 | 6 | 11 | 302 | Interruptions, cumulative targets and team rules |
 | **Total new** | **300** | **302** | Each entry has one delivery phase |
 
-Counts from Phase 2 onward are targets. Phase 2 delivers labeled versions with manual setup. Later improvements to those versions do not add another entry. In the report, combine **In app → No** with a phase or ladder type to see the remaining work.
+Cumulative counts in the table follow the original phase order. Phase 3 was delivered before Phase 2. Phase 2 delivers labeled versions with manual setup. Later improvements to those versions do not add another entry. In the report, combine **In app → No** with a phase or ladder type to see the remaining work.
 
 ## Phase 1A · Publish the entire ready collection
 
@@ -59,9 +59,10 @@ Counts from Phase 2 onward are targets. Phase 2 delivers labeled versions with m
 
 ## Phase 3 · Handle 14 longer sequences
 
-1. Raise the editor limit for chippers and fixed rounds independently of the 12-day Christmas rule and EMOM limits. Test 12, 13, 14 and 37 entries. Verify reordering, deleting, repeated names and rendering on a small screen.
-2. Start with Crain, Hammy and Lumberjack 20. Then validate Alec, DVB, Gage, Josh-O, Leehan, Operation Red Wings, Rich, Ryan SO, Servais, TommyG3x and TPT9000. Use the Phase 2 shared-clock convention for Josh-O.
-3. Only publish expanded sequences that preserve the work order and primary score. If a repeated block is confusing or loses a required split, defer that workout to Phase 5 and retain its original catalog ID. Reuse Phase 5 blocks for shorter editing workflows later.
+- Chipper and For Reps support up to 40 entries. The editor can move or delete an entry and renumber the remaining sequence. The 12-day Christmas ladder and 12-interval EMOM keep their existing limits.
+- Crain uses two fixed rounds with 14 exercises each. Alec, DVB, Gage, Hammy, Josh-O, Leehan, Lumberjack 20, Operation Red Wings, Rich, Ryan SO, Servais, TommyG3x and TPT9000 use ordered chippers. The expanded sequences record one elapsed time.
+- Josh-O uses a shared timer. Partners run together and split the other work manually.
+- Long chippers show the current station and preview the next during the workout. The details screen lists the full numbered sequence.
 
 ## Phases 4–6 · Add capabilities in independently testable increments
 
