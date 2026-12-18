@@ -1,6 +1,8 @@
 # Athlete profile and workout insights
 
-Proposed implementation plan for LadFit · 17 December 2026
+LadFit feature plan and future requirements · 17 December 2026
+
+The local profile and per-session insights are implemented. The [future requirements](#future-requirements) below are deferred and have no scheduled release.
 
 ## What the athlete gets
 
@@ -22,11 +24,11 @@ The previous attempt had 350 reps. The comparison is useful even if the athlete 
 
 1. Add **Settings → Athlete profile** in `src/screens/SettingsScreen.tsx` near the weight-unit preference. Offer optional bodyweight, Save and Clear. Explain that it pre-fills percentage-based lifts on this device. Use the existing screen and routes. No account or onboarding step.
 2. Make `src/store/settingsStore.ts` the sole owner of `@workout_bodyweight`. Keep `@preferred_weight_unit` independent. Hydrate both from `src/App.tsx`. Expose load, save and clear actions, a hydration state and a recoverable error. Use `src/utils/weight.ts` for conversions.
-3. Accept the existing remembered JSON shape `{ bodyweight: string, unit: 'kg' | 'lb' }`. Validate positive finite decimal inputs including a decimal comma. Normalize to kg in memory. Write `{ version: 1, bodyweightKg: number }` on the next explicit save. Leave missing, malformed or unsupported data unset. Avoid destructive migration during startup.
+3. Accept the existing remembered JSON shape `{ bodyweight: string, unit: 'kg' | 'lb' }`. Validate positive finite decimal inputs including a decimal comma. Normalize to kg in memory. Write a version 1 profile with only populated fields on explicit save. Leave missing, malformed or unsupported data unset. Avoid destructive migration during startup.
 4. In `src/components/WorkoutSetup.tsx` and `WorkoutDetailsScreen.tsx`, replace component storage access with the shared store. Pre-fill an untouched draft once, converting units without changing the saved mass. Respect late hydration, rounding and manual overrides. Keep **Use for this workout** separate from **Save to profile**. Clearing the draft must never delete the profile.
 5. Reuse `loadText` and `prepareSession` in `src/utils/workoutSetup.ts`. Preserve the existing review step and the option to enter each load manually. Keep percentage prescriptions on the template and resolved loads on the workout. No raw bodyweight in history is needed for this release. Clearing the profile leaves prior lifted weights intact.
 
-**Fields to defer.** Age and height have no role in these calculations. Height alone cannot determine a rep's vertical travel. Do not infer a benchmark prescription from gender. If athletes want a default for paired targets, offer a separate, editable prescription preference once the targets are structured. A future model requiring physiological sex should explain that specific input and make it optional.
+**Profile details.** Settings also accepts optional gender, height in centimetres and age in whole years. These values stay on the device and only appear in the profile. Age is entered directly and updated manually. Bodyweight remains the only profile input to workout setup. Saving any subset must preserve the other saved fields, including the exact unrounded weight.
 
 ## Release 2 — Results and perceived effort
 
@@ -51,7 +53,28 @@ Use the most recent earlier completed session with the same template ID, variant
 
 Keep profile data, ratings and new insights out of default text and image sharing. Continue using existing public results. Avoid backfilling past workouts from today's profile.
 
-## Later experiments
+## Future requirements
+
+All items in this section are deferred. They describe future behavior and are outside the current profile change. Build on local workout snapshots and keep personal information out of shared results by default.
+
+### Progress and history
+
+| Future feature | Acceptance criteria |
+|---|---|
+| Personal records | Highlight the fastest qualifying fixed-work time or highest qualifying AMRAP score. Match the template, variant, actual loads and prescription. Distinguish a first result, tie and improvement. Recalculate after edits or deletion. |
+| Workout performance history | Show dated attempts, a trend chart and the best result for a selected workout. Separate variants and incompatible prescriptions. Support a single result and empty history. |
+| Statistics dashboard | Provide weekly, monthly and yearly views of completed workouts, workout minutes, recorded reps, lifting volume, training load, average effort and personal records. Show trends and rating coverage. Omit missing ratings from averages and keep explicit zeros. |
+| Training calendar | Show training days, session counts, days without logged workouts, consistency and streaks by local date. Open a day to see its sessions. Multiple sessions on one day count once toward a streak. |
+| Exercise statistics | Show per-exercise lifetime and period totals. Keep reps, distance, machine calories, duration and external lifting volume separate. Distinguish prescribed EMOM and group work from confirmed individual output. |
+| Logbook partial-round corrections | Allow adding or revising AMRAP partial amounts after leaving completion. Validate against the next round, preserve the effort rating and refresh totals, comparisons, records and shares. Support cancel and retry without losing the saved result. |
+
+### Additional profile options
+
+- **Bodyweight history.** Offer opt-in dated measurements with kg/lb display, editing, deletion and trends. Keep historical workout loads unchanged. A temporary setup override must never create a measurement.
+- **Preferred Rx prescription.** Once paired targets are structured, allow a default target and an override per workout. Never infer it from gender. Leave manual entry available.
+- **Model-specific information.** Only request a separate physiological input such as sex if a future validated model requires it. Explain why, make it optional and never substitute the gender field. Any future use of saved age or height must be explained before activation.
+
+### Energy and power estimates
 
 **Estimated active calories.** Offer an opt-in estimate only when the athlete can confirm an applicable activity category and duration. For an initial pilot use a continuous solo bodyweight circuit. The [2024 Adult Compendium](https://pacompendium.com/adult-compendium/) covers ages 19–59. Confirm applicability without storing a birth date. Provide the source and explanation in the UI.
 
@@ -61,6 +84,8 @@ Keep profile data, ratings and new insights out of default text and image sharin
 
 **Mechanical work and average power.** [CrossFit describes intensity as average power](https://www.crossfit.com/essentials/defining-crossfit-part-2-intensity). Pilot only a single supported lift with known vertical travel. Estimate positive work on the implement in joules as mass in kg × 9.81 × upward travel in metres × completed reps. Divide by elapsed workout seconds for average watts over the session. For 30 lifts of 40 kg through 0.5 m in 60 seconds, this is about 5.9 kJ and 98 W. It excludes the athlete's own motion and lowering phase. Bodyweight movements require a defensible estimate of centre-of-mass travel. Do not turn external work into calories or label kg/min as watts.
 
+**Future acceptance criteria.** A calorie feature needs an opt-in setting, supported activity classification, on-screen uncertainty guidance and period totals from saved estimates. Preserve machine scores separately. For mechanical work, validate movement-specific displacement and effective mass before supporting each exercise, including deadlifts, pull-ups, push-ups, squats, box jumps and thrusters. Only show whole-session power with complete coverage. Add relative power in W/kg when the session mass is known and compare matched attempts using the same model version.
+
 ## Verification and release gates
 
 - Test both Linda calculations, kg/lb round trips, rounding, manual entry, opt-in saving, clearing, failed writes, malformed legacy data and late hydration after typing.
@@ -68,4 +93,4 @@ Keep profile data, ratings and new insights out of default text and image sharin
 - Cover paused rest, skipped rest, background restore, EMOM, bookends, mixed units, team scores, changed variants and loads, duplicate names, old history and zero duration. Verify unchanged share output and the ability to finish without any profile or rating.
 - Run `npm run typecheck` and `npm test`. Smoke-test offline on a device. Update `docs/business-rules.md`, `docs/database-schema.md` and the persistence ownership notes in `AI_CONTEXT.md` when shipping.
 
-Ship the profile and resolved-load workflow first. Add the results card once timing and history tests pass. Evaluate calories and mechanical power independently after those releases.
+Evaluate future features separately. The current profile must remain useful without any of them.

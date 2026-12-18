@@ -1,6 +1,6 @@
 export const PRIVACY_POLICY = `
 PRIVACY POLICY
-Last Updated: February 3, 2026
+Last Updated: December 17, 2026
 
 1. INTRODUCTION
 
@@ -8,10 +8,11 @@ Welcome to LadFit ("we," "our," or "us"). We respect your privacy and are commit
 
 2. INFORMATION WE COLLECT
 
-2.1 Workout Data
+2.1 Workout Data and Preferences
 - Workout templates you create (exercise names, reps, rest periods)
 - Workout history (completion times, rounds completed)
-- App preferences (theme settings)
+- App preferences (theme and weight unit)
+- Optional athlete profile (bodyweight, gender, height and age)
 
 2.2 Storage Location
 All data is stored locally on your device using AsyncStorage. We do not transmit, upload, or store your data on external servers.
@@ -19,7 +20,6 @@ All data is stored locally on your device using AsyncStorage. We do not transmit
 2.3 Data We Do NOT Collect
 - Personal identification information (name, email, phone)
 - Location data
-- Health metrics beyond workout tracking
 - Device identifiers for tracking purposes
 - Analytics or usage statistics (currently)
 
@@ -29,6 +29,9 @@ Your workout data is used solely to:
 - Display your workout templates and history
 - Track workout progress within the app
 - Remember your app preferences
+- Suggest percentage-based lifting loads from your saved bodyweight
+
+Gender, height and age appear only in your profile. You can edit or remove them in Settings. Shared results exclude profile fields and may include the loads you lifted.
 
 4. DATA SHARING
 

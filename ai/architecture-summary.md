@@ -37,7 +37,7 @@ Route contracts live in `src/types/navigation.ts`. Nested navigation is currentl
 | `useActiveWorkoutStore` | current session, round clock state, pause/mute/focus flags | paused snapshot only |
 | `useExerciseStore` | defaults/custom catalog and fuzzy search | catalog + initialization flag |
 | `useThemeStore` | light/dark preference | theme key |
-| `useSettingsStore` | preferred weight unit and optional athlete profile | unit and bodyweight keys |
+| `useSettingsStore` | preferred weight unit and optional athlete profile | unit and profile keys (`@workout_bodyweight` retains its original name) |
 
 Zustand stores are singleton hooks. Cross-store completion is intentional: `activeWorkoutStore.completeWorkout()` writes through `useWorkoutHistoryStore.getState()`.
 

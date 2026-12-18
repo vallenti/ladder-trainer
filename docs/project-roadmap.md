@@ -47,11 +47,16 @@
 
 ---
 
-## v1.2.0 — Statistics & Analytics
+## Future statistics and athlete features
 
-**Target: Q4 2026**
+Deferred without a release date. See [Athlete profile and workout insights](athlete-profile-and-workout-insights.md#future-requirements) for acceptance criteria.
 
-- [ ] **Personal Records (PR) tracking** — detect and highlight fastest time for a named workout
+- [ ] Personal records and comparable workout history charts
+- [ ] Weekly, monthly and yearly statistics with effort and training load trends
+- [ ] Logbook corrections for partial AMRAP rounds
+- [ ] Optional bodyweight history and preferred Rx prescription
+- [ ] Optional active calorie estimates and history with model-specific inputs if required
+- [ ] Validated mechanical work, average power and relative power estimates
 - [ ] **Volume analytics** — total reps per exercise over time
 - [ ] **Workout frequency calendar** — heatmap-style calendar in Logbook
 - [ ] **Per-ladder-type stats** — most used exercises, average workout duration

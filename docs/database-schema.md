@@ -10,7 +10,7 @@ AsyncStorage contains JSON. Measurement entries identify their format by the pre
 | `@workout_history` | `Workout[]` | `storage.ts` / history store |
 | `@benchmarks_initialized` | string `"true"` | `storage.ts` |
 | `@benchmark_catalog_revision` | decimal string, currently `"5"` | `storage.ts` |
-| `@workout_bodyweight` | Optional `{ version: 1, bodyweightKg: number }` | settings store |
+| `@workout_bodyweight` | Optional `{ version: 1, bodyweightKg?: number, gender?: 'Male' \| 'Female', heightCm?: number, age?: number }` | settings store |
 | `@preferred_weight_unit` | `kg` or `lb` | settings store |
 | `@exercise_catalog` | `ExerciseCatalogItem[]` | exercise store |
 | `@exercises_initialized` | string `"true"` | exercise store |
@@ -21,7 +21,7 @@ Revision 5 converts matching bodyweight labels on built-in Justin, Miron, Ned, S
 
 Revision 4 adds optional template variants (named alternate schedules), participation mode, instructions, exercise bodyweightPercent and workRule. Session snapshots store the selected variant label, participation and resolved exercise loads. Older records default to solo with no variant.
 
-The settings store also reads the original `{ bodyweight: string, unit: 'kg' | 'lb' }` format and converts it in memory. Only explicit saves rewrite this key. Workouts retain resolved loads without the profile weight. Older sessions without `templateId` or `sessionSeconds` remain readable without backfilling those fields.
+The settings store also reads the original `{ bodyweight: string, unit: 'kg' | 'lb' }` format and version 1 records containing only bodyweight. Only explicit saves rewrite this key. An empty profile removes it. Weight changes during setup preserve the other fields. Workouts retain resolved loads without the profile fields. Older sessions without `templateId` or `sessionSeconds` remain readable without backfilling those fields.
 
 An absent revision on an initialized device means revision 1. On a fresh install it means revision 0. Updates retain existing template records, append only previously unoffered batches by stable ID and verify storage before writing the revision. A retry skips IDs already present. The original Cindy template can supply AMRAP targets through its saved per-round amounts when the newer starting amount is missing.
 

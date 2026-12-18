@@ -141,7 +141,7 @@ Device Information:
 
         <Card style={[styles.card, { backgroundColor: theme.colors.surface }]}>
           <Card.Content>
-            <AthleteProfile key={preferredWeightUnit} />
+            <AthleteProfile />
           </Card.Content>
         </Card>
 

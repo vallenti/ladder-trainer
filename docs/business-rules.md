@@ -91,7 +91,7 @@ EMOM uses one shared interval duration from 15 to 900 seconds in 15-second incre
 
 ## History and sharing
 
-- The optional Settings profile stores weight on this device. Setup edits apply to that session unless explicitly saved. Clearing the profile leaves recorded lifting loads intact.
+- Settings stores optional bodyweight, gender (Male or Female), height (0.1–300 cm, one decimal place) and age (13–120 whole years) on this device. Neither gender is selected by default. Tap the selected option again to clear it. Age is updated manually. Blanking a field and saving removes that field. Only bodyweight affects setup. Setup edits apply to that session unless explicitly saved. Clearing profile data leaves recorded lifting loads intact.
 - Personal totals include rep entries only. Lifting volume is the sum of recorded kg per rep times reps. Use the preferred unit for display. Reps/min requires a rep-only session, a reliable clock and confirmed partial amounts. Shared scores and EMOM prescriptions do not establish personal output.
 - An optional whole-session effort rating from 0 to 10 can be entered, edited or cleared on completion and in expanded history. Training load is the rating times clock minutes, rounded once. Zero is a rating. Missing ratings and missing clock values produce no training load.
 - Compare against the most recent earlier eligible solo attempt with matching template ID, variant, movement sequence, numeric loads and schedule. Fixed work compares completion time. Rep-only AMRAPs without bookends compare confirmed reps at the same cap. Unconfirmed partial rounds are provisional. History filters never change the comparison.

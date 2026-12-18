@@ -21,6 +21,11 @@ export interface ApiResponse<T> {
 
 export type LadderType = 'christmas' | 'ascending' | 'descending' | 'pyramid' | 'reversepyramid' | 'flexible' | 'chipper' | 'amrap' | 'forreps' | 'emom';
 export type WeightUnit = 'kg' | 'lb';
+export interface AthleteDetails {
+  gender?: 'Male' | 'Female';
+  heightCm?: number;
+  age?: number;
+}
 export type DistanceUnit = 'm' | 'km';
 
 export type ExerciseMeasurement =

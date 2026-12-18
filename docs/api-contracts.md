@@ -16,7 +16,7 @@ LadFit is a **fully offline** application with no backend API. There are no HTTP
 
 ### `useSettingsStore`
 
-`loadBodyweight()` reads the optional local profile. `saveBodyweight(kg)` persists a validated mass and `saveBodyweight(undefined)` removes it. Preferred unit changes remain independent.
+`loadBodyweight()` reads the optional local profile. `saveProfile(kg, details)` writes bodyweight, gender, height in centimetres and age together. Empty fields are omitted. `saveBodyweight(kg)` changes only the mass and `saveBodyweight(undefined)` clears it while keeping other details. Preferred unit changes remain independent.
 
 ### `useWorkoutStore`
 

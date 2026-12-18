@@ -17,7 +17,7 @@ Use this index to find an entire implementation slice. File names are relative t
 | Buy-in/out | create/edit, details, active, completion/logbook | active store flags and typed round kinds | template/session/history JSON |
 | AMRAP timeout/partial amounts | active + complete screens | time cap; history `savePartialRoundAmounts()`; AMRAP strategy totals | history exercises `partialAmount` |
 | Completion | `WorkoutCompleteScreen.tsx` | active store writes history, completion looks up the route workout ID | history + paused-key removal |
-| Athlete profile | `AthleteProfile.tsx`, Settings and workout setup | `settingsStore.ts`, `weight.ts` | optional device bodyweight and weight unit |
+| Athlete profile | `AthleteProfile.tsx`, Settings and workout setup | `settingsStore.ts`, `weight.ts` | optional local bodyweight, gender, height and age. Only bodyweight affects setup. |
 | Workout insights | `WorkoutInsights.tsx`, completion and Logbook | `workoutInsights.ts`, active and history stores | template ID, session seconds and optional effort rating |
 | Logbook filters/delete | `LogBookScreen.tsx` | local name/date filters; history store | history |
 | Result sharing | completion/logbook, `ShareableWorkoutCard.tsx` | `shareUtils.ts`, native text Share in logbook | temporary PNG/file sharing |
