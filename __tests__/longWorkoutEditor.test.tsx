@@ -16,28 +16,38 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
+jest.mock('react-native-gesture-handler', () => ({
+  GestureDetector: 'GestureDetector',
+  GestureHandlerRootView: 'GestureHandlerRootView',
+  useNativeGesture: () => ({}),
+  usePanGesture: (config: object) => config,
+}));
+jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('react-native-paper', () => ({
   useTheme: () => ({ colors: {} }),
   Appbar: { Header: 'Header', Action: 'Action', BackAction: 'BackAction', Content: 'Content' },
-  Card: Object.assign(({ children }: React.PropsWithChildren) => children, { Content: 'Content' }),
+  Card: Object.assign(({ children, ...props }: React.PropsWithChildren<object>) =>
+    require('react').createElement('Card', props, children), { Content: 'Content' }),
   Checkbox: Object.assign(() => null, { Android: 'Checkbox', Item: 'Item' }),
   Portal: () => null, Dialog: { Title: 'Title', Actions: 'Actions', Content: 'Content' },
-  Text: 'Text', Button: 'Button', TextInput: 'TextInput', Divider: 'Divider', Chip: 'Chip', IconButton: 'IconButton',
+  Text: 'Text', Button: 'Button', TextInput: 'TextInput', Divider: 'Divider', Chip: 'Chip', IconButton: 'IconButton', Snackbar: 'Snackbar',
 }));
 jest.mock('@expo/vector-icons', () => ({ MaterialCommunityIcons: 'Icon' }));
 jest.mock('../src/constants/theme', () => ({ spacing: {}, borderRadius: {} }));
 jest.mock('../src/store/exerciseStore', () => ({
   useExerciseStore: () => ({ addExerciseIfNotExists: jest.fn() }),
 }));
-jest.mock('../src/components/ExerciseInput', () => 'ExerciseInput');
+jest.mock('../src/components/ExerciseInput', () => (props: { dragHandle?: React.ReactNode }) =>
+  require('react').createElement('ExerciseInput', props, props.dragHandle));
 jest.mock('../src/components/EmomIntervalInput', () => 'EmomIntervalInput');
 jest.mock('../src/components/NumberStepper', () => 'NumberStepper');
 
-const library = generateBenchmarkWorkouts(2);
+const library = generateBenchmarkWorkouts();
 let editor: ReturnType<typeof createRoot>;
 
 beforeEach(async () => {
   await AsyncStorage.clear();
+  mockRoute.params = { workoutId: '' };
   editor = createRoot();
 });
 
@@ -53,6 +63,39 @@ async function open(name: string, count?: number) {
 
 const rows = () => editor.container.queryAll(node => node.type === 'ExerciseInput');
 const addButtons = () => editor.container.queryAll(node => node.type === 'Button' && node.props.children === 'Add Exercise');
+const button = (label: string) => editor.container.queryAll(node => node.type === 'Button' && node.props.children === label)[0];
+const icon = (label: string) => editor.container.queryAll(node => node.type === 'IconButton' && node.props.accessibilityLabel === label)[0];
+const undo = () => editor.container.queryAll(node => node.type === 'Snackbar')[0].props.action.onPress();
+
+it('duplicates and drags exercise cards while creating a workout', async () => {
+  useWorkoutStore.setState({ workouts: [] });
+  await act(async () => editor.render(<CreateEditWorkoutScreen />));
+  const [ascending] = editor.container.queryAll(node => node.type === 'Card' && typeof node.props.onPress === 'function');
+  await act(async () => ascending.props.onPress());
+  await act(async () => button('Next: Configure Workout').props.onPress());
+  await act(async () => rows()[0].props.onChange({ ...rows()[0].props.exercise, name: 'Air Squats' }));
+  await act(async () => rows()[0].props.onDuplicate());
+  await act(async () => rows()[1].props.onChange({ ...rows()[1].props.exercise, name: 'Pull-ups' }));
+
+  const sortable = editor.container.queryAll(node => node.props.testID === 'workout-reorder-row');
+  const [pan] = editor.container.queryAll(node => node.type === 'GestureDetector' && node.props.gesture.onActivate);
+  await act(async () => {
+    sortable.forEach((row, index) => row.props.onLayout({ nativeEvent: { layout: { y: index * 100, height: 100 } } }));
+    pan.props.gesture.onActivate({ absoluteY: 40 });
+    pan.props.gesture.onUpdate({ absoluteY: 160, translationY: 120 });
+    pan.props.gesture.onDeactivate({ canceled: true });
+  });
+  expect(rows()[0].props.exercise.name).toBe('Air Squats');
+  await act(async () => {
+    pan.props.gesture.onActivate({ absoluteY: 40 });
+    pan.props.gesture.onUpdate({ absoluteY: 160, translationY: 120 });
+    pan.props.gesture.onDeactivate({ canceled: false });
+  });
+  const [save] = editor.container.queryAll(node => node.type === 'Action' && node.props.icon === 'check');
+  await act(async () => { await save.props.onPress(); });
+  const [saved] = await loadWorkouts();
+  expect(saved.exercises.map(exercise => [exercise.name, exercise.position])).toEqual([['Pull-ups', 1], ['Air Squats', 2]]);
+});
 
 it('adds and saves a 14-entry fixed round, with repeated sprints reindexed after deletion', async () => {
   await open('Crain', 12);
@@ -88,8 +131,90 @@ it('opens a 37-station chipper and hides Add Exercise at 40', async () => {
     expect(rows()).toHaveLength(count);
   }
   expect(addButtons()).toHaveLength(0);
+  expect(rows()[0].props.duplicateDisabled).toBe(true);
+  await act(async () => rows()[0].props.onDuplicate());
+  expect(rows()).toHaveLength(40);
   await act(async () => rows()[39].props.onDelete());
   expect(addButtons()).toHaveLength(1);
+});
+
+it('duplicates prescriptions independently and undoes by ID after a move', async () => {
+  await open('Mixed Signals');
+  const first = {
+    ...rows()[0].props.exercise,
+    direction: 'ascending',
+    startingAmount: 30,
+    stepSize: 10,
+    measurement: { type: 'distance', displayUnit: 'm' },
+    load: { valueKg: 20, displayUnit: 'kg' },
+    workRule: 'individual',
+  };
+  await act(async () => rows()[0].props.onChange(first));
+  await act(async () => rows()[0].props.onDuplicate());
+  const duplicate = rows()[1].props.exercise;
+  expect(duplicate).toEqual({ ...first, position: 2 });
+  expect(duplicate.measurement).not.toBe(first.measurement);
+  expect(duplicate.load).not.toBe(first.load);
+
+  await act(async () => rows()[1].props.onChange({ ...duplicate, startingAmount: 50 }));
+  await act(async () => rows()[1].props.onMoveDown());
+  expect(rows()[0].props.exercise.startingAmount).toBe(30);
+  expect(rows()[2].props.exercise.startingAmount).toBe(50);
+  await act(async () => undo());
+  expect(rows().map(row => row.props.exercise.position)).toEqual([1, 2, 3]);
+  expect(rows().some(row => row.props.exercise.startingAmount === 50)).toBe(false);
+  const removed = rows()[1].props.exercise;
+  await act(async () => rows()[1].props.onDelete());
+  await act(async () => undo());
+  expect(rows()[1].props.exercise).toEqual(removed);
+});
+
+it('cancels a compact reorder, then applies and saves a Christmas ladder reorder', async () => {
+  await open('Christmas Sprint');
+  expect(rows()[0].props.duplicateDisabled).toBe(true);
+  await act(async () => button('Reorder').props.onPress());
+  await act(async () => icon('Move Burpees, position 1 down').props.onPress());
+  expect(rows()[0].props.exercise.name).toBe('Burpees');
+  await act(async () => button('Cancel').props.onPress());
+  expect(rows()[0].props.exercise.name).toBe('Burpees');
+  await act(async () => button('Reorder').props.onPress());
+  await act(async () => icon('Move Burpees, position 1 down').props.onPress());
+  await act(async () => button('Done').props.onPress());
+  expect(rows().slice(0, 2).map(row => row.props.exercise.name)).toEqual(['Thrusters', 'Burpees']);
+  const [save] = editor.container.queryAll(node => node.type === 'Action' && node.props.icon === 'check');
+  await act(async () => { await save.props.onPress(); });
+  const [saved] = await loadWorkouts();
+  expect(saved.exercises.map(exercise => exercise.position)).toEqual([1, 2, 3, 4, 5]);
+  expect(saved.exercises[1].name).toBe('Burpees');
+});
+
+it('reorders and duplicates whole EMOM intervals with independent positions', async () => {
+  const base = library.find(w => w.name === 'Cindy')!;
+  const exercise = { ...base.exercises[0], amountPerRound: 5 };
+  useWorkoutStore.setState({ workouts: [{
+    ...base, ladderType: 'emom', emomCycles: 2, intervalSeconds: 60,
+    emomIntervals: [
+      { id: 'work', type: 'work', position: 1, exercises: [exercise] },
+      { id: 'rest', type: 'rest', position: 2, exercises: [] },
+    ],
+  }] });
+  mockRoute.params.workoutId = base.id;
+  await act(async () => editor.render(<CreateEditWorkoutScreen />));
+  const intervals = () => editor.container.queryAll(node => node.type === 'EmomIntervalInput');
+  await act(async () => intervals()[0].props.onDuplicate());
+  expect(intervals()[1].props.interval.id).not.toBe('work');
+  expect(intervals()[1].props.interval.exercises[0]).toEqual({ ...exercise, position: 2 });
+  await act(async () => intervals()[2].props.onDuplicate());
+  await act(async () => undo());
+  await act(async () => button('Reorder').props.onPress());
+  await act(async () => icon('Move Rest, position 3 up').props.onPress());
+  await act(async () => button('Done').props.onPress());
+  const [save] = editor.container.queryAll(node => node.type === 'Action' && node.props.icon === 'check');
+  await act(async () => { await save.props.onPress(); });
+  const [saved] = await loadWorkouts();
+  expect(saved.emomIntervals?.map(interval => [interval.type, interval.position])).toEqual([['work', 1], ['rest', 2], ['work', 3]]);
+  expect(saved.exercises.map(item => item.position)).toEqual([1, 2]);
+  expect(saved.maxRounds).toBe(6);
 });
 
 it('copies a variant without resetting its round count or changing the benchmark', async () => {

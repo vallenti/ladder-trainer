@@ -23,12 +23,19 @@ interface Props {
   onDelete?: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
+  dragHandle?: React.ReactNode;
+  onDuplicate?: () => void;
+  duplicateDisabled?: boolean;
+  positionSummary?: string;
   scrollViewRef?: React.RefObject<ScrollViewInstance | null>;
 }
 
 const presets = [400, 800, 1000, 5000];
 
-export default function ExerciseInput({ grouped, exercise, mode, onChange, onDelete, onMoveUp, onMoveDown, scrollViewRef }: Props) {
+export default function ExerciseInput({
+  grouped, exercise, mode, onChange, onDelete, onMoveUp, onMoveDown, dragHandle,
+  onDuplicate, duplicateDisabled, positionSummary, scrollViewRef,
+}: Props) {
   const theme = useTheme();
   const containerRef = useRef<ViewInstance>(null);
   const drafts = useRef<Partial<Record<ExerciseMeasurement['type'], AmountDraft>>>({});
@@ -88,19 +95,16 @@ export default function ExerciseInput({ grouped, exercise, mode, onChange, onDel
   return (
     <View ref={containerRef} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline }]}>
       <View style={styles.header}>
+        {dragHandle}
         <Text variant="titleSmall" style={styles.heading}>
-          {mode === 'buy-in-out' ? 'Buy-in / buy-out exercise' : `Exercise ${exercise.position}`}
+          {mode === 'buy-in-out' ? 'Buy-in / buy-out exercise' : mode === 'emom' ? 'Exercise' : `Exercise ${exercise.position}`}
         </Text>
-        <MeasurementPicker
-          value={measurement}
-          onChange={updateMeasurement}
-          distanceUnit={drafts.current.distance?.measurement.type === 'distance'
-            ? drafts.current.distance.measurement.displayUnit : 'm'}
-        />
-        {onMoveUp && <IconButton icon="arrow-up" accessibilityLabel={`Move exercise ${exercise.position} up`} onPress={onMoveUp} />}
-        {onMoveDown && <IconButton icon="arrow-down" accessibilityLabel={`Move exercise ${exercise.position} down`} onPress={onMoveDown} />}
+        {!dragHandle && onMoveUp && <IconButton icon="arrow-up" accessibilityLabel={`Move exercise ${exercise.position} up`} onPress={onMoveUp} />}
+        {!dragHandle && onMoveDown && <IconButton icon="arrow-down" accessibilityLabel={`Move exercise ${exercise.position} down`} onPress={onMoveDown} />}
+        {onDuplicate && <IconButton icon="content-copy" accessibilityLabel={`Duplicate ${exercise.name.trim() || `exercise ${exercise.position}`}`} onPress={onDuplicate} disabled={duplicateDisabled} />}
         {onDelete && <IconButton icon="close" accessibilityLabel={`Remove exercise ${exercise.position}`} onPress={onDelete} />}
       </View>
+      {positionSummary && <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{positionSummary}</Text>}
       <AutocompleteExerciseInput
         label="Exercise name"
         value={exercise.name}
@@ -109,6 +113,12 @@ export default function ExerciseInput({ grouped, exercise, mode, onChange, onDel
           selected.measurement ?? REP_MEASUREMENT, selected.name, selected.name === exercise.name || Boolean(selected.supportsLoad),
         )}
         onFocus={scrollToName}
+      />
+      <MeasurementPicker
+        value={measurement}
+        onChange={updateMeasurement}
+        distanceUnit={drafts.current.distance?.measurement.type === 'distance'
+          ? drafts.current.distance.measurement.displayUnit : 'm'}
       />
       {measurement.type === 'custom' && (
         <TextInput

@@ -13,7 +13,8 @@ This document records behavior enforced by the current application. â€œRequiredâ
 ## Common template validation
 
 - Name is trimmed, required, and at most 100 characters.
-- At least one named exercise is required. Chipper and For Reps accept up to 40 entries and support reordering. Other ladders retain their 12-entry limits.
+- At least one named exercise is required. Chipper and For Reps accept up to 40 entries. Other ladders retain their 12-entry limits.
+- The workout editor supports reordering and duplicating entries in the main sequence. A duplicate inherits the source prescription and is inserted immediately after it, subject to the same limit as adding an entry. EMOM moves and copies whole intervals. In a Christmas ladder, the new position determines when the exercise first appears and its ladder count.
 - Positions are contiguous integers starting at one.
 - Optional regular rest must be a positive integer; disabled rest persists as zero.
 - Reps, distance, calories, seconds, and custom units are supported. Distance is stored in whole meters and displayed in meters or kilometers. Kilometers accept up to three decimal places and either decimal separator.

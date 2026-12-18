@@ -2,7 +2,8 @@ import { selectVariant } from '../../utils/workoutSetup';
 import type { Participation } from '../../types';
 import React, { useState, useEffect, useRef } from 'react';
 import { type ScrollViewInstance, View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, TouchableOpacity, Keyboard, Animated, StatusBar } from 'react-native';
-import { TextInput, Button, Text, Appbar, Divider, Checkbox, useTheme, Card, Chip, IconButton } from 'react-native-paper';
+import { TextInput, Button, Text, Appbar, Divider, Checkbox, useTheme, Card, Chip, IconButton, Snackbar } from 'react-native-paper';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useWorkoutStore } from '../../store/workoutStore';
@@ -10,6 +11,7 @@ import { useExerciseStore } from '../../store/exerciseStore';
 import ExerciseInput from '../../components/ExerciseInput';
 import NumberStepper from '../../components/NumberStepper';
 import EmomIntervalInput from '../../components/EmomIntervalInput';
+import { moveWorkoutItem, useWorkoutReorder, WorkoutReorderModal, WorkoutReorderRow } from '../../components/WorkoutReorder';
 import { EmomInterval, Exercise, LadderType } from '../../types';
 import { spacing } from '../../constants/theme';
 import { getLadderStrategy, getWorkoutStrategy } from '../../utils/ladderStrategies';
@@ -18,6 +20,7 @@ import { formatExercisePrescription } from '../../utils/workoutAmounts';
 import { usesSharedLadder } from '../../utils/measurementMigration';
 import { getExerciseLimit, getLadderDefaults } from '../../constants/ladderDefaults';
 import { formatDuration, formatEmomLabel, getEmomTotalDuration, getEmomTotalIntervals } from '../../utils/emom';
+import { formatLoad } from '../../utils/weight';
 
 type RouteParams = {
   CreateEditWorkout: {
@@ -35,6 +38,35 @@ function blankExercise(position: number, mode: LadderType | 'buy-in-out'): Exerc
 
 const positiveAmount = (value: number | undefined): boolean =>
   value !== undefined && Number.isSafeInteger(value) && value > 0;
+
+const EMOM_INTERVAL_LIMIT = 12;
+
+type ExerciseRow = { id: string; exercise: Exercise };
+type SequenceChange<T> = (items: T[]) => T[];
+type UndoNotice = {
+  id: string;
+  message: string;
+  addedId?: string;
+  restoresRemovedItem?: boolean;
+  undo?: () => void;
+};
+
+function copyExercise(exercise: Exercise): Exercise {
+  return { ...exercise, measurement: { ...exercise.measurement }, load: exercise.load && { ...exercise.load } };
+}
+
+function insertAt<T>(items: T[], index: number, item: T): T[] {
+  return [...items.slice(0, index), item, ...items.slice(index)];
+}
+
+function exerciseSummary(exercise: Exercise, type: LadderType): string | undefined {
+  const amount = type === 'chipper' ? exercise.fixedAmount
+    : type === 'flexible' || type === 'amrap' ? exercise.startingAmount
+    : exercise.amountPerRound;
+  const amountLabel = amount === undefined ? undefined : formatAmount(exercise.measurement, amount);
+  return [amountLabel, formatLoad(exercise.load) ?? (exercise.bodyweightPercent ? `${exercise.bodyweightPercent}% BW` : undefined)]
+    .filter(Boolean).join(' · ') || undefined;
+}
 
 const CreateEditWorkoutScreen: React.FC = () => {
   const theme = useTheme();
@@ -82,14 +114,21 @@ const CreateEditWorkoutScreen: React.FC = () => {
   const [restPeriod, setRestPeriod] = useState(
     existingWorkout?.restPeriodSeconds?.toString() || '60'
   );
-  const [exercises, setExercises] = useState<Exercise[]>(
-    existingWorkout?.exercises || [blankExercise(1, ladderType)]
+  const [exerciseRows, setExerciseRows] = useState<ExerciseRow[]>(() =>
+    (existingWorkout?.exercises || [blankExercise(1, ladderType)]).map((exercise, index) => ({ id: `initial-${index}`, exercise }))
   );
-  const exerciseKeys = useRef(exercises.map((_, index) => index));
-  const nextExerciseKey = useRef(exercises.length);
+  const nextEditorId = useRef(0);
+  const newEditorId = () => `editor-${Date.now()}-${++nextEditorId.current}`;
+  const isEmom = ladderType === 'emom';
+  const exercises = isEmom ? emomIntervals.flatMap(interval => interval.exercises) : exerciseRows.map(row => row.exercise);
   const exerciseLimit = getExerciseLimit(ladderType);
-  const canAddExercise = exercises.length < exerciseLimit
-    && (ladderType !== 'christmas' || exercises.length < (parseInt(maxRounds, 10) || 10));
+  const exerciseCapacity = ladderType === 'christmas' ? Math.min(exerciseLimit, parseInt(maxRounds, 10) || 10) : exerciseLimit;
+  const canAddExercise = exerciseRows.length < exerciseCapacity;
+  const canAddInterval = emomIntervals.length < EMOM_INTERVAL_LIMIT;
+  const [notice, setNotice] = useState<UndoNotice | null>(null);
+  const pendingScrollToCopy = useRef<string | null>(null);
+  const sequenceRef = useRef<React.ComponentRef<typeof View>>(null);
+  const [reorderStart, setReorderStart] = useState<number | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
 
   // Buy In/Out state
@@ -132,8 +171,8 @@ const CreateEditWorkoutScreen: React.FC = () => {
   useEffect(() => {
     if (!isEditing && ladderType && previousLadderTypeRef.current && previousLadderTypeRef.current !== ladderType && currentStep === 1) {
       // Reset exercises to a fresh single exercise with correct fields for the new ladder type
-      exerciseKeys.current = [++nextExerciseKey.current];
-      setExercises([blankExercise(1, ladderType)]);
+      setExerciseRows([{ id: newEditorId(), exercise: blankExercise(1, ladderType) }]);
+      setNotice(null);
       
       // Reset workout name
       setName('');
@@ -189,11 +228,6 @@ const CreateEditWorkoutScreen: React.FC = () => {
   }, [currentStep]);
 
 
-  useEffect(() => {
-    if (ladderType !== 'emom') return;
-    setExercises(emomIntervals.flatMap(interval => interval.exercises));
-  }, [ladderType, emomIntervals]);
-
   const reindexEmomIntervals = (items: EmomInterval[]): EmomInterval[] => {
     let exercisePosition = 0;
     return items.map((item, index) => ({
@@ -204,37 +238,93 @@ const CreateEditWorkoutScreen: React.FC = () => {
   };
 
   const addEmomInterval = (type: 'work' | 'rest') => {
-    if (emomIntervals.length >= 12) return;
+    if (!canAddInterval) return;
     const next: EmomInterval = {
-      id: `emom-${Date.now()}-${emomIntervals.length}`,
+      id: newEditorId(),
       position: emomIntervals.length + 1,
       type,
       exercises: type === 'work' ? [blankExercise(1, 'emom')] : [],
     };
-    setEmomIntervals(reindexEmomIntervals([...emomIntervals, next]));
+    changeIntervals(items => items.length < EMOM_INTERVAL_LIMIT ? [...items, next] : items);
   };
 
-  const updateEmomExercise = (index: number, exercise: Exercise) => {
-    setEmomIntervals(reindexEmomIntervals(emomIntervals.map((item, itemIndex) =>
-      itemIndex === index ? { ...item, exercises: [{ ...exercise }] } : item
-    )));
+  const changeIntervals = (change: SequenceChange<EmomInterval>) => {
+    setEmomIntervals(items => reindexEmomIntervals(change(items)));
   };
 
-  const deleteEmomInterval = (index: number) => setEmomIntervals(reindexEmomIntervals(emomIntervals.filter((_, i) => i !== index)));
-  const moveEmomInterval = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= emomIntervals.length) return;
-    const items = [...emomIntervals];
-    [items[index], items[target]] = [items[target], items[index]];
-    setEmomIntervals(reindexEmomIntervals(items));
+  const changeExerciseRows = (change: SequenceChange<ExerciseRow>) => {
+    setExerciseRows(items => change(items).map((row, index) => row.exercise.position === index + 1
+      ? row : { ...row, exercise: { ...row.exercise, position: index + 1 } }));
   };
-  const duplicateEmomInterval = (index: number) => {
-    if (emomIntervals.length >= 12) return;
-    const source = emomIntervals[index];
-    const copy = { ...source, id: `emom-${Date.now()}-${index}`, exercises: source.exercises.map(exercise => ({ ...exercise })) };
-    const items = [...emomIntervals];
-    items.splice(index + 1, 0, copy);
-    setEmomIntervals(reindexEmomIntervals(items));
+
+  const duplicateRow = <T extends { id: string },>(
+    source: T, duplicate: T, apply: (change: SequenceChange<T>) => void, capacity: number, label: string,
+  ) => {
+    pendingScrollToCopy.current = duplicate.id;
+    apply(items => {
+      const index = items.findIndex(item => item.id === source.id);
+      return index < 0 || items.length >= capacity ? items : insertAt(items, index + 1, duplicate);
+    });
+    setNotice({
+      id: duplicate.id,
+      message: `${label} duplicated`,
+      addedId: duplicate.id,
+      undo: () => apply(items => items.length > 1 ? items.filter(item => item.id !== duplicate.id) : items),
+    });
+  };
+
+  const removeRow = <T extends { id: string },>(
+    items: T[], index: number, apply: (change: SequenceChange<T>) => void, label: string,
+  ) => {
+    const item = items[index];
+    if (!item || items.length < 2) return;
+    const next = items[index + 1]?.id;
+    const previous = items[index - 1]?.id;
+    apply(current => current.length > 1 ? current.filter(row => row.id !== item.id) : current);
+    setNotice({
+      id: newEditorId(),
+      message: `${label} removed`,
+      restoresRemovedItem: true,
+      undo: () => apply(current => {
+        const nextIndex = current.findIndex(row => row.id === next);
+        const previousIndex = current.findIndex(row => row.id === previous);
+        return insertAt(current, nextIndex >= 0 ? nextIndex : previousIndex >= 0 ? previousIndex + 1 : Math.min(index, current.length), item);
+      }),
+    });
+  };
+
+  const moveRow = (from: number, to: number) => {
+    if (isEmom) changeIntervals(items => moveWorkoutItem(items, from, to));
+    else changeExerciseRows(items => moveWorkoutItem(items, from, to));
+  };
+  const sequence = isEmom ? emomIntervals : exerciseRows;
+  const reorder = useWorkoutReorder(sequence.map(row => row.id), scrollViewRef, moveRow);
+  const openReorder = (index: number) => {
+    Keyboard.dismiss();
+    setReorderStart(index);
+  };
+
+  const applyReorder = (ids: string[]) => {
+    const order = <T extends { id: string },>(items: T[]) => {
+      const byId = new Map(items.map(item => [item.id, item]));
+      return ids.length === items.length && ids.every(id => byId.has(id)) ? ids.map(id => byId.get(id)!) : items;
+    };
+    if (isEmom) changeIntervals(order);
+    else changeExerciseRows(order);
+    setReorderStart(null);
+  };
+
+  const revealCopy = (id: string, y: number) => {
+    if (pendingScrollToCopy.current !== id) return;
+    pendingScrollToCopy.current = null;
+    const scroll = scrollViewRef.current;
+    const content = scroll?.getInnerViewRef();
+    if (!scroll || !content) return;
+    sequenceRef.current?.measureLayout(
+      content,
+      (_x, top) => scroll.scrollTo({ y: Math.max(0, top + y - 64), animated: true }),
+      () => {},
+    );
   };
 
   const handleScroll = (event: any) => {
@@ -246,41 +336,15 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
   const handleAddExercise = () => {
     if (canAddExercise) {
-      exerciseKeys.current.push(++nextExerciseKey.current);
-      setExercises([...exercises, blankExercise(exercises.length + 1, ladderType)]);
+      const id = newEditorId();
+      changeExerciseRows(items => items.length < exerciseCapacity
+        ? [...items, { id, exercise: blankExercise(items.length + 1, ladderType) }] : items);
       
       // Scroll to bottom to show the new exercise
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 100);
     }
-  };
-
-  const handleMoveExercise = (index: number, direction: -1 | 1) => {
-    const destination = index + direction;
-    if (destination < 0 || destination >= exercises.length) return;
-    const reordered = [...exercises];
-    [reordered[index], reordered[destination]] = [reordered[destination], reordered[index]];
-    const keys = exerciseKeys.current;
-    [keys[index], keys[destination]] = [keys[destination], keys[index]];
-    setExercises(reordered.map((exercise, i) => ({ ...exercise, position: i + 1 })));
-  };
-
-  const handleDeleteExercise = (index: number) => {
-    exerciseKeys.current.splice(index, 1);
-    const newExercises = exercises.filter((_, i) => i !== index);
-    // Re-assign positions
-    const reindexed = newExercises.map((ex, i) => ({
-      ...ex,
-      position: i + 1,
-    }));
-    setExercises(reindexed);
-  };
-
-  const handleExerciseChange = (index: number, exercise: Exercise) => {
-    const newExercises = [...exercises];
-    newExercises[index] = exercise;
-    setExercises(newExercises);
   };
 
 
@@ -381,7 +445,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
         newErrors.push('EMOM interval must be 15 seconds to 15 minutes in 15-second increments');
       }
       if (emomCycles < 1 || emomCycles > 99) newErrors.push('EMOM cycles must be between 1 and 99');
-      if (emomIntervals.length < 1 || emomIntervals.length > 12) newErrors.push('EMOM sequence must contain 1 to 12 intervals');
+      if (emomIntervals.length < 1 || emomIntervals.length > EMOM_INTERVAL_LIMIT) newErrors.push(`EMOM sequence must contain 1 to ${EMOM_INTERVAL_LIMIT} intervals`);
       if (!emomIntervals.some(interval => interval.type === 'work')) newErrors.push('EMOM sequence must contain at least one work interval');
       emomIntervals.forEach((interval, index) => {
         if (interval.type === 'work') {
@@ -415,7 +479,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
       }
     }
 
-    const all = ladderType === 'emom' ? emomIntervals.flatMap(i => i.exercises) : [...exercises];
+    const all = [...exercises];
     if (canUseBuyInOut && hasBuyInOut) all.push(buyInOutExercise);
     if (all.some(ex => ex.bodyweightPercent !== undefined && (!Number.isSafeInteger(ex.bodyweightPercent) || ex.bodyweightPercent <= 0))) {
       newErrors.push('Bodyweight percentage must be a positive whole number.');
@@ -434,7 +498,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
     }
 
     // Auto-catalog custom exercises
-    for (const exercise of ladderType === 'emom' ? emomIntervals.flatMap(interval => interval.exercises) : exercises) {
+    for (const exercise of exercises) {
       if (exercise.name.trim()) {
         await addExerciseIfNotExists(exercise.name, exercise.measurement, Boolean(exercise.load || exercise.bodyweightPercent));
       }
@@ -458,7 +522,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
       name: name.trim(),
       participation: grouped ? participation : undefined,
       instructions: existingWorkout?.participation === (grouped ? participation : undefined) ? existingWorkout?.instructions : undefined,
-      exercises: (ladderType === 'emom' ? emomIntervals.flatMap(interval => interval.exercises) : exercises).map(withRule),
+      exercises: exercises.map(withRule),
       restPeriodSeconds: ladderType === 'emom' ? 0 : hasRest ? parseInt(restPeriod, 10) : 0,
       ladderType,
       maxRounds: finalMaxRounds,
@@ -530,6 +594,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
     if (currentStep === 2 && !isEditing) {
       setCurrentStep(1);
       setErrors([]); // Clear any errors when going back
+      setNotice(null);
     } else {
       navigation.goBack();
     }
@@ -548,6 +613,10 @@ const CreateEditWorkoutScreen: React.FC = () => {
     startingReps: Number(startingReps) || undefined,
     emomIntervals,
   }) : undefined;
+  const christmasAmount = (exercise: Exercise, position: number) => {
+    const amount = previewStrategy?.getExercisesForRound(position, [{ ...exercise, position }])[0]?.amount;
+    return amount === undefined ? undefined : formatAmount(exercise.measurement, amount);
+  };
 
   const generateLadderPreview = (): string | string[] => {
     if (!previewStrategy || !usesSharedLadder(ladderType) || !positiveAmount(previewRounds)) return '';
@@ -561,7 +630,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+    <GestureHandlerRootView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <Appbar.Header>
         <Appbar.BackAction onPress={handleBackStep} />
         <Appbar.Content title={getStepTitle()} />
@@ -573,13 +642,18 @@ const CreateEditWorkoutScreen: React.FC = () => {
         style={styles.keyboardView}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
       >
-        <ScrollView 
+        <GestureDetector gesture={reorder.scrollGesture}>
+        <ScrollView
           ref={scrollViewRef}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContentContainer}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={true}
-          onScroll={handleScroll}
+          onScroll={event => {
+            handleScroll(event);
+            reorder.onScroll(event);
+          }}
+          onContentSizeChange={reorder.onContentSizeChange}
           scrollEventThrottle={16}
         >
           <View style={styles.content}>
@@ -1242,41 +1316,61 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
             {/* Exercises Section */}
             <View style={styles.exercisesHeader}>
-              <Text variant="titleLarge">{ladderType === 'emom' ? 'Interval sequence' : 'Exercises'}</Text>
-              
+              <Text variant="titleLarge">{isEmom ? 'Interval sequence' : 'Exercises'} ({sequence.length})</Text>
+              {sequence.length > 1 && <Button compact onPress={() => openReorder(0)}>Reorder</Button>}
             </View>
-
-            {ladderType === 'emom' ? (
-              emomIntervals.map((interval, index) => (
-                <EmomIntervalInput grouped={grouped}
-                  key={interval.id}
-                  interval={interval}
-                  onChangeExercise={exercise => updateEmomExercise(index, exercise)}
-                  onDelete={() => deleteEmomInterval(index)}
-                  onDuplicate={() => duplicateEmomInterval(index)}
-                  onMoveUp={() => moveEmomInterval(index, -1)}
-                  onMoveDown={() => moveEmomInterval(index, 1)}
-                  canDelete={emomIntervals.length > 1}
-                  canMoveUp={index > 0}
-                  canMoveDown={index < emomIntervals.length - 1}
-                />
-              ))
-            ) : (
-              exercises.map((exercise, index) => (
-                <ExerciseInput grouped={grouped}
-                  key={`${ladderType}-${exerciseKeys.current[index]}`}
-                  exercise={exercise}
-                  mode={ladderType}
-                  onChange={(ex) => handleExerciseChange(index, ex)}
-                  onDelete={exercises.length > 1 ? () => handleDeleteExercise(index) : undefined}
-                  onMoveUp={(ladderType === 'chipper' || ladderType === 'forreps') && index > 0
-                    ? () => handleMoveExercise(index, -1) : undefined}
-                  onMoveDown={(ladderType === 'chipper' || ladderType === 'forreps') && index < exercises.length - 1
-                    ? () => handleMoveExercise(index, 1) : undefined}
-                  scrollViewRef={scrollViewRef}
-                />
-              ))
+            {ladderType === 'christmas' && sequence.length > 1 && (
+              <Text variant="bodySmall" style={styles.sequenceNote}>Exercise order determines when each exercise starts and its ladder count.</Text>
             )}
+            {(isEmom ? !canAddInterval : !canAddExercise) && (
+              <Text variant="bodySmall" style={styles.sequenceNote}>
+                {isEmom ? `Interval limit reached (${EMOM_INTERVAL_LIMIT})`
+                  : ladderType === 'christmas' && exerciseCapacity < exerciseLimit
+                    ? 'Exercise limit reached. Increase the number of rounds to add more.'
+                    : `Exercise limit reached (${exerciseLimit})`}
+              </Text>
+            )}
+            <View ref={sequenceRef} collapsable={false}>
+              {sequence.map((row, index) => {
+                const up = index > 0 ? () => moveRow(index, index - 1) : undefined;
+                const down = index < sequence.length - 1 ? () => moveRow(index, index + 1) : undefined;
+                const label = 'exercise' in row
+                  ? `${row.exercise.name.trim() || 'exercise'}, position ${index + 1}`
+                  : `interval ${index + 1}`;
+                return (
+                  <WorkoutReorderRow key={row.id} id={row.id} index={index} label={label} reorder={reorder}
+                    onMoveUp={up} onMoveDown={down} onPress={() => openReorder(index)}
+                    onLayout={event => revealCopy(row.id, event.nativeEvent.layout.y)}
+                    highlighted={notice?.addedId === row.id}
+                  >
+                    {handle => 'exercise' in row ? (
+                      <ExerciseInput grouped={grouped} exercise={row.exercise} mode={ladderType}
+                        dragHandle={handle} onMoveUp={up} onMoveDown={down}
+                        positionSummary={ladderType === 'christmas' ? christmasAmount(row.exercise, row.exercise.position) : undefined}
+                        onChange={exercise => changeExerciseRows(items =>
+                          items.map(item => item.id === row.id ? { ...item, exercise } : item))}
+                        onDelete={sequence.length > 1 ? () => removeRow(exerciseRows, index, changeExerciseRows, 'Exercise') : undefined}
+                        onDuplicate={() => {
+                          if (canAddExercise) duplicateRow(row, { id: newEditorId(), exercise: copyExercise(row.exercise) }, changeExerciseRows, exerciseCapacity, 'Exercise');
+                        }}
+                        duplicateDisabled={!canAddExercise} scrollViewRef={scrollViewRef}
+                      />
+                    ) : (
+                      <EmomIntervalInput grouped={grouped} interval={row} dragHandle={handle}
+                        canDelete={sequence.length > 1}
+                        onChangeExercise={exercise => changeIntervals(items =>
+                          items.map(item => item.id === row.id ? { ...item, exercises: [exercise] } : item))}
+                        onDelete={() => removeRow(emomIntervals, index, changeIntervals, 'Interval')}
+                        onDuplicate={() => {
+                          if (canAddInterval) duplicateRow(row, { ...row, id: newEditorId(), exercises: row.exercises.map(copyExercise) }, changeIntervals, EMOM_INTERVAL_LIMIT, 'Interval');
+                        }}
+                        duplicateDisabled={!canAddInterval} scrollViewRef={scrollViewRef}
+                      />
+                    )}
+                  </WorkoutReorderRow>
+                );
+              })}
+            </View>
 
             {previewStrategy && (usesSharedLadder(ladderType) || ladderType === 'flexible' || ladderType === 'amrap')
               && exercises.some(exercise => exercise.measurement.type === 'distance' && exercise.name.trim()) && (
@@ -1296,7 +1390,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
 
             {(() => {
               if (ladderType === 'emom') {
-                return emomIntervals.length < 12 && (
+                return canAddInterval && (
                   <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                     <Button mode="outlined" onPress={() => addEmomInterval('work')} icon="plus" style={[styles.addButton, { flex: 1 }]}>Work</Button>
                     <Button mode="outlined" onPress={() => addEmomInterval('rest')} icon="bed" style={[styles.addButton, { flex: 1 }]}>Rest</Button>
@@ -1433,6 +1527,7 @@ const CreateEditWorkoutScreen: React.FC = () => {
             )}
           </View>
         </ScrollView>
+        </GestureDetector>
 
         {/* Fixed Next Button for Step 1 */}
         {currentStep === 1 && !isEditing && ladderType && (
@@ -1466,7 +1561,43 @@ const CreateEditWorkoutScreen: React.FC = () => {
           </View>
         )}
       </KeyboardAvoidingView>
-    </View>
+      {notice && <Snackbar
+        key={notice.id}
+        visible={reorderStart === null}
+        onDismiss={() => setNotice(null)}
+        wrapperStyle={{ bottom: keyboardVisible ? 0 : 76 }}
+        duration={5000}
+        action={notice.undo ? {
+          label: 'Undo',
+          onPress: () => {
+            if (notice.restoresRemovedItem && !(isEmom ? canAddInterval : canAddExercise)) {
+              setNotice({ id: newEditorId(), message: isEmom ? 'Interval limit reached' : 'Exercise limit reached' });
+              return;
+            }
+            notice.undo?.();
+            setNotice(null);
+          },
+        } : undefined}
+      >
+        {notice.message}
+      </Snackbar>}
+      {reorderStart !== null && <WorkoutReorderModal
+        intervals={isEmom}
+        christmas={ladderType === 'christmas'}
+        initialIndex={reorderStart}
+        items={sequence.map((row, index) => {
+          const exercise = 'exercise' in row ? row.exercise : row.exercises[0];
+          return {
+            id: row.id,
+            name: exercise?.name.trim() || (exercise ? `Exercise ${index + 1}` : 'Rest'),
+            summary: exercise && exerciseSummary(exercise, ladderType),
+            summaryAtPosition: exercise && ladderType === 'christmas' ? position => christmasAmount(exercise, position) : undefined,
+          };
+        })}
+        onCancel={() => setReorderStart(null)}
+        onDone={applyReorder}
+      />}
+    </GestureHandlerRootView>
   );
 };
 
@@ -1583,8 +1714,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.md,
   },
-  exerciseCount: {
-  },
+  sequenceNote: { marginBottom: spacing.sm },
   addButton: {
     marginTop: spacing.md,
   },
