@@ -2,7 +2,7 @@
 
 > Planning only, not current behavior. Confirm shipped status in source and `ai/feature-index.md`. Acceptance criteria must address persistence, lifecycle, errors, accessibility, and tests.
 
-> Last updated: June 24, 2026  
+> Last updated: December 18, 2026
 > Status: v1.0.0 — Active Development
 
 ---
@@ -39,11 +39,21 @@
 - [x] **Fix `@types/react-native` version** — removed the legacy type package; SDK 58 uses React Native 0.88 built-in types.
 - [ ] **Remove dead dependencies** — `axios`, `HomeScreen.tsx`, `ExampleComponent.tsx`
 - [ ] **Add React Error Boundary** — prevent unhandled render errors from crashing app
-- [ ] **Haptic feedback on round completion** — use `expo-haptics` (dependency already installed)
+- [x] **Haptic feedback on round completion** — implemented with `expo-haptics`. Timing improvements are planned below.
 - [ ] **Template duplication** from WorkoutDetails screen
 - [ ] **Workout notes** — add optional `notes: string` field to Workout session
 - [ ] **Improved exercise search** — highlight matching characters in autocomplete results
 - [ ] **Accessibility labels** — add `accessibilityLabel` to all interactive elements
+
+---
+
+## Future animation and interaction improvements
+
+Deferred without a release date. See the [motion design proposal](motion-design.md) for prioritized tasks, acceptance criteria and device checks.
+
+- [ ] **Phase 1 · High** — Record round times immediately, simplify feedback, support Reduce Motion and clarify countdown, rest and EMOM transitions.
+- [ ] **Phase 2 · Medium** — Make editor changes, Logbook expansion and library navigation easier to follow.
+- [ ] **Phase 3 · Low** — Celebrate completion once and highlight confirmed improvements. Personal records depend on the statistics work below.
 
 ---
 
